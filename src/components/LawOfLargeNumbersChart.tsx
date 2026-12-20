@@ -1,0 +1,207 @@
+import React, { useMemo } from 'react';
+import { GameRoundRecord } from '../adapters/types';
+
+interface LawOfLargeNumbersChartProps {
+  rounds: GameRoundRecord[];
+  height?: number;
+}
+
+export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
+  rounds,
+  height = 240,
+}) => {
+  const { points, totalWager, actualHouseProfit, expectedHouseProfit, minY, maxY } = useMemo(() => {
+    let cumActualHouse = 0; // Positive = house profit (-player netProfit)
+    let cumExpectedHouse = 0; // Positive = theoretical house profit (-player theoreticalEv)
+    let wagerSum = 0;
+
+    const pts: Array<{ idx: number; actual: number; expected: number }> = [
+      { idx: 0, actual: 0, expected: 0 },
+    ];
+
+    for (let i = 0; i < rounds.length; i++) {
+      const r = rounds[i];
+      wagerSum += r.wager;
+      cumActualHouse += -r.netProfit;
+      cumExpectedHouse += -r.theoreticalEv;
+      pts.push({
+        idx: i + 1,
+        actual: cumActualHouse,
+        expected: cumExpectedHouse,
+      });
+    }
+
+    let minVal = 0;
+    let maxVal = 1000;
+    for (const p of pts) {
+      minVal = Math.min(minVal, p.actual, p.expected);
+      maxVal = Math.max(maxVal, p.actual, p.expected);
+    }
+    const pad = Math.max(500, (maxVal - minVal) * 0.16);
+    return {
+      points: pts,
+      totalWager: wagerSum,
+      actualHouseProfit: cumActualHouse,
+      expectedHouseProfit: cumExpectedHouse,
+      minY: minVal - pad,
+      maxY: maxVal + pad,
+    };
+  }, [rounds]);
+
+  const width = 640;
+  const padL = 58;
+  const padR = 18;
+  const padT = 18;
+  const padB = 30;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const toX = (i: number) => {
+    const denom = Math.max(1, points.length - 1);
+    return padL + (i / denom) * plotW;
+  };
+  const toY = (val: number) => {
+    const span = Math.max(1, maxY - minY);
+    return padT + ((maxY - val) / span) * plotH;
+  };
+
+  const actualPath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(p.idx).toFixed(1)} ${toY(p.actual).toFixed(1)}`)
+    .join(' ');
+  const expectedPath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(p.idx).toFixed(1)} ${toY(p.expected).toFixed(1)}`)
+    .join(' ');
+
+  const zeroY = toY(0);
+  const actualEdgePct = totalWager > 0 ? (actualHouseProfit / totalWager) * 100 : 0;
+  const expectedEdgePct = totalWager > 0 ? (expectedHouseProfit / totalWager) * 100 : 0;
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <div className="rounded-lg border border-gold-500/20 bg-felt-950/70 px-3 py-2">
+          <p className="text-[11px] text-[#a79e8d]">전체 누적 베팅</p>
+          <p className="font-mono text-sm font-bold text-[#f5efe3] tabular-nums">
+            {totalWager.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-3 py-2">
+          <p className="text-[11px] text-emerald-200/80">실제 카지노 수익</p>
+          <p
+            className={`font-mono text-sm font-bold tabular-nums ${
+              actualHouseProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
+            }`}
+          >
+            {actualHouseProfit >= 0 ? '+' : ''}
+            {Math.round(actualHouseProfit).toLocaleString()} ({actualEdgePct.toFixed(1)}%)
+          </p>
+        </div>
+        <div className="rounded-lg border border-gold-400/30 bg-gold-500/10 px-3 py-2">
+          <p className="text-[11px] text-gold-200/80">이론 기대 수익</p>
+          <p className="font-mono text-sm font-bold text-gold-300 tabular-nums">
+            +{Math.round(expectedHouseProfit).toLocaleString()} ({expectedEdgePct.toFixed(1)}%)
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gold-500/20 bg-felt-950/80 p-2">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full h-auto overflow-visible"
+          role="img"
+          aria-label="대수의 법칙: 실제 카지노 누적 수익과 이론 기대 수익 비교"
+        >
+          {/* Horizontal grid & Y labels */}
+          {[maxY, (maxY + minY) / 2, minY].map((val, i) => {
+            const y = toY(val);
+            return (
+              <g key={i}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={width - padR}
+                  y2={y}
+                  stroke="rgba(212,175,55,0.12)"
+                  strokeDasharray="3 3"
+                />
+                <text
+                  x={padL - 8}
+                  y={y + 4}
+                  textAnchor="end"
+                  fill="#9d9584"
+                  fontSize="10"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {Math.round(val).toLocaleString()}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Zero baseline */}
+          <line
+            x1={padL}
+            y1={zeroY}
+            x2={width - padR}
+            y2={zeroY}
+            stroke="rgba(255,255,255,0.28)"
+            strokeWidth="1.2"
+          />
+
+          {/* Theoretical House Edge line */}
+          <path
+            d={expectedPath}
+            fill="none"
+            stroke="#f2d583"
+            strokeWidth="2.2"
+            strokeDasharray="6 4"
+          />
+
+          {/* Actual cumulative house profit */}
+          <path
+            d={actualPath}
+            fill="none"
+            stroke="#34d399"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Last point dot */}
+          {points.length > 1 && (
+            <circle
+              cx={toX(points[points.length - 1].idx)}
+              cy={toY(points[points.length - 1].actual)}
+              r="4.5"
+              fill="#34d399"
+              stroke="#04120c"
+              strokeWidth="2"
+            />
+          )}
+
+          {/* X-axis label */}
+          <text
+            x={padL + plotW / 2}
+            y={height - 6}
+            textAnchor="middle"
+            fill="#9d9584"
+            fontSize="11"
+          >
+            전체 누적 라운드 수 (현재 {rounds.length}판) — 시행이 늘수록 실제 수익이 이론 추세선에 수렴
+          </text>
+        </svg>
+
+        <div className="mt-1 flex items-center justify-center gap-5 text-[11px] text-[#cfc6b6]">
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-5 bg-emerald-400" />
+            실제 카지노 누적 수익
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-gold-300" />
+            이론 기대 수익 (하우스 엣지)
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
