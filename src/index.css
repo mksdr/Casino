@@ -45,6 +45,7 @@
 .ticket,
 .card-face,
 .card-back,
+.mini-card,
 .wheel,
 .casino-chip,
 .reels,
@@ -439,6 +440,12 @@ header .lucide-spade {
   gap: 8px;
   align-items: start;
 }
+.game-info-header {
+  grid-column: 1 / -1;
+}
+.mini-card {
+  background: #fffbef;
+}
 .game > .print-panel:first-child {
   grid-column: 1/-1;
   border: none;
@@ -711,6 +718,9 @@ header .lucide-spade {
   }
 }
 @media (min-width: 1024px) and (max-height: 820px) {
+  .game-info-header ol li {
+    padding-block: 5px;
+  }
   .game .playfield,
   .game .print-panel:not(:first-child) {
     padding: 10px;

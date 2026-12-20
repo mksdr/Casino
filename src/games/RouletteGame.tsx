@@ -3,9 +3,10 @@ import { RotateCcw, ArrowRight, Trash2 } from 'lucide-react';
 import { RouletteVariant } from '../adapters/types';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { RouletteWheel } from '../components/RouletteWheel';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
+import { summarizeRoulettePayout } from '../engine/beginnerHints';
 import { detectMathToast } from '../engine/mathInsights';
 import {
   evaluateRouletteBets,
@@ -21,23 +22,23 @@ import {
 const OUTSIDE_BETS: Array<{ kind: RouletteBetKind; label: string; odds: string; tone?: string }> = [
   {
     kind: 'red',
-    label: '빨강 RED',
-    odds: '1:1',
+    label: '빨강 (RED)',
+    odds: '2배 (1:1)',
     tone: 'bg-rose-800/80 border-rose-400/40 hover:bg-rose-700/85',
   },
   {
     kind: 'black',
-    label: '검정 BLACK',
-    odds: '1:1',
+    label: '검정 (BLACK)',
+    odds: '2배 (1:1)',
     tone: 'bg-zinc-900/90 border-zinc-500/40 hover:bg-zinc-800',
   },
-  { kind: 'even', label: '짝수 EVEN', odds: '1:1' },
-  { kind: 'odd', label: '홀수 ODD', odds: '1:1' },
-  { kind: 'low', label: '1 ~ 18', odds: '1:1' },
-  { kind: 'high', label: '19 ~ 36', odds: '1:1' },
-  { kind: 'dozen1', label: '1~12 (1st)', odds: '2:1' },
-  { kind: 'dozen2', label: '13~24 (2nd)', odds: '2:1' },
-  { kind: 'dozen3', label: '25~36 (3rd)', odds: '2:1' },
+  { kind: 'even', label: '짝수 (EVEN)', odds: '2배 (1:1)' },
+  { kind: 'odd', label: '홀수 (ODD)', odds: '2배 (1:1)' },
+  { kind: 'low', label: '1 ~ 18 (작은 수)', odds: '2배 (1:1)' },
+  { kind: 'high', label: '19 ~ 36 (큰 수)', odds: '2배 (1:1)' },
+  { kind: 'dozen1', label: '1~12 (첫 묶음)', odds: '3배 (2:1)' },
+  { kind: 'dozen2', label: '13~24 (둘째 묶음)', odds: '3배 (2:1)' },
+  { kind: 'dozen3', label: '25~36 (셋째 묶음)', odds: '3배 (2:1)' },
 ];
 
 export const RouletteGame: React.FC = () => {
@@ -64,6 +65,7 @@ export const RouletteGame: React.FC = () => {
 
   const totalBetAmount = useMemo(() => bets.reduce((s, b) => s + b.amount, 0), [bets]);
   const maxRemainingBet = Math.max(0, Math.min(balance, tableLimit) - totalBetAmount);
+  const payoutPreview = useMemo(() => summarizeRoulettePayout(bets), [bets]);
 
   const addBet = (kind: RouletteBetKind, value?: RoulettePocket) => {
     if (spinning || !currentPlayer || currentPlayer.isBankrupt) return;
@@ -178,16 +180,18 @@ export const RouletteGame: React.FC = () => {
 
   return (
     <div className="game roulette">
-      <MathInsightPanel gameType="roulette" rouletteVariant={variant} />
+      <GameInfoHeader gameType="roulette" rouletteVariant={variant} />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Wheel & History */}
         <div className="playfield rounded-sm p-5 lg:col-span-5 flex flex-col items-center justify-between gap-4">
           <div className="flex w-full items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-bold text-ink">ROULETTE</h2>
+              <h2 className="font-display text-lg font-bold text-ink">ROULETTE · 룰렛</h2>
               <p className="text-[11px] text-ink">
-                {variant === 'european' ? '유럽식 (37칸 · 2.70%)' : '미국식 (38칸 · 5.26%)'}
+                {variant === 'european'
+                  ? '유럽식 37칸 (초록 0 한 칸 · 카지노 유리 2.70%)'
+                  : '미국식 38칸 (초록 0·00 두 칸 · 카지노 유리 5.26%)'}
               </p>
             </div>
             <div className="inline-flex rounded-sm border border-ink/30 bg-paper/80 p-0.5 text-[11px]">
@@ -280,14 +284,19 @@ export const RouletteGame: React.FC = () => {
 
           {/* Outside Bets */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-ink">기본 베팅 (Outside Bets)</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-ink">
+                기본 베팅 · 색/홀짝/구간{' '}
+                <span className="font-normal text-[11px] text-ink/75">
+                  (초록 {variant === 'american' ? '0·00' : '0'} 나오면 패배)
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => setShowNumbers((v) => !v)}
-                className="text-xs text-ink underline-offset-2 hover:underline"
+                className="shrink-0 text-xs text-ink underline-offset-2 hover:underline"
               >
-                {showNumbers ? '단일 숫자판 접기' : '단일 숫자 (35:1) 펼치기'}
+                {showNumbers ? '단일 숫자판 접기' : '단일 숫자 (36배) 펼치기'}
               </button>
             </div>
             <div className="outside grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -321,7 +330,9 @@ export const RouletteGame: React.FC = () => {
           {/* Straight number grid (collapsible for mobile friendliness) */}
           {showNumbers && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-ink">단일 숫자 베팅 (35:1)</p>
+              <p className="text-xs font-semibold text-ink">
+                단일 숫자 맞히기 · <span className="font-mono">36배 수령 (35:1)</span>
+              </p>
               <div
                 data-variant={variant}
                 className="numbers grid grid-cols-6 gap-1.5 sm:grid-cols-9"
@@ -361,7 +372,9 @@ export const RouletteGame: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 {bets.length === 0 ? (
-                  <span className="text-ink">베팅할 칸을 선택하세요.</span>
+                  <span className="text-ink">
+                    위에서 원하는 칸을 눌러 칩을 올려놓으세요 (여러 칸 선택 가능).
+                  </span>
                 ) : (
                   bets.map((b, i) => (
                     <span
@@ -378,6 +391,17 @@ export const RouletteGame: React.FC = () => {
                 {Math.min(balance, tableLimit).toLocaleString()}
               </span>
             </div>
+            {payoutPreview && (
+              <p className="text-[11px] text-jade font-semibold">
+                적중 시 칸당 예상 수령액:{' '}
+                <span className="font-mono">
+                  {payoutPreview.minReturn === payoutPreview.maxReturn
+                    ? `${payoutPreview.maxReturn.toLocaleString()} 칩`
+                    : `${payoutPreview.minReturn.toLocaleString()} ~ ${payoutPreview.maxReturn.toLocaleString()} 칩`}
+                </span>{' '}
+                (원금 포함)
+              </p>
+            )}
 
             <div className="flex gap-2">
               <button

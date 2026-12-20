@@ -2,12 +2,13 @@ import { ThemeSelect } from '../components/ThemeSelect';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   BarChart3,
   Coins,
-  Spade,
+  HelpCircle,
   Radio,
   Shield,
-  ArrowRight,
+  Spade,
   Tv,
   UserPlus,
   Volume2,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { GameType } from '../adapters/types';
 import { BankruptcyModal } from '../components/BankruptcyModal';
+import { GameGuideModal } from '../components/GameGuideModal';
 import { GroupVisit } from '../components/GroupVisit';
 import { canJoin } from '../components/roundAccess';
 import type { GroupRound } from '../adapters/types';
@@ -52,6 +54,10 @@ export const PlayerPage: React.FC = () => {
     enterAsPlayer,
     switchNewVisitor,
     soloBusy,
+    guideModalTarget,
+    guideModalRouletteVariant,
+    openGuideModal,
+    closeGuideModal,
   } = useCasino();
 
   const [nicknameInput, setNicknameInput] = useState('');
@@ -126,51 +132,65 @@ export const PlayerPage: React.FC = () => {
   // Entry gate (Nickname only — no login/signup)
   if (!currentPlayer) {
     return (
-      <div className="gate">
-        <main>
-          <form className="ticket" onSubmit={handleJoin}>
-            <div className="ticket-face">
-              <div className="ticket-line">
-                ADMIT ONE <span>♠ ♥ ♦ ♣</span> 1인 입장권
+      <>
+        <div className="gate">
+          <main>
+            <form className="ticket" onSubmit={handleJoin}>
+              <div className="ticket-face">
+                <div className="ticket-line">
+                  ADMIT ONE <span>♠ ♥ ♦ ♣</span> 1인 입장권
+                </div>
+                <h1>GRAND FELT</h1>
+                <p>확률과 기댓값을 만나는 일곱 가지 게임</p>
+                <label htmlFor="visitor">
+                  닉네임 <small>1–20자</small>
+                </label>
+                <input
+                  id="visitor"
+                  maxLength={20}
+                  value={nicknameInput}
+                  autoFocus
+                  onChange={(e) => setNicknameInput(e.target.value)}
+                  placeholder="닉네임을 입력하세요"
+                />
+                {joinError && <p role="alert">{joinError}</p>}
+                <button className="press" disabled={joining}>
+                  {joining ? '입장 중…' : '입장하기'} <ArrowRight />
+                </button>
               </div>
-              <h1>GRAND FELT</h1>
-              <p>확률과 기댓값을 만나는 일곱 가지 게임</p>
-              <label htmlFor="visitor">
-                닉네임 <small>1–20자</small>
-              </label>
-              <input
-                id="visitor"
-                maxLength={20}
-                value={nicknameInput}
-                autoFocus
-                onChange={(e) => setNicknameInput(e.target.value)}
-                placeholder="닉네임을 입력하세요"
-              />
-              {joinError && <p role="alert">{joinError}</p>}
-              <button className="press" disabled={joining}>
-                {joining ? '입장 중…' : '입장하기'} <ArrowRight />
+              <aside>
+                <span>GRAND FELT</span>
+                <div className="seal" aria-hidden="true">
+                  ♠
+                </div>
+                <span>시작 칩</span>
+                <strong>{snapshot.config.initialChips.toLocaleString()}</strong>
+                <span>VIRTUAL CHIPS</span>
+              </aside>
+            </form>
+            <nav>
+              <button
+                type="button"
+                onClick={() => openGuideModal('all')}
+                className="inline-flex items-center gap-1 font-bold"
+              >
+                <HelpCircle size={14} /> 7종 게임 규칙 미리보기
               </button>
-            </div>
-            <aside>
-              <span>GRAND FELT</span>
-              <div className="seal" aria-hidden="true">
-                ♠
-              </div>
-              <span>시작 칩</span>
-              <strong>{snapshot.config.initialChips.toLocaleString()}</strong>
-              <span>VIRTUAL CHIPS</span>
-            </aside>
-          </form>
-          <nav>
-            <Link to="/display">대형 전광판 ↗</Link>
-            <ThemeSelect />
-            <Link to="/host">
-              <Shield size={14} /> 호스트 패널
-            </Link>
-          </nav>
-        </main>
-        <LegalBanner />
-      </div>
+              <Link to="/display">대형 전광판 ↗</Link>
+              <ThemeSelect />
+              <Link to="/host">
+                <Shield size={14} /> 호스트 패널
+              </Link>
+            </nav>
+          </main>
+          <LegalBanner />
+        </div>
+        <GameGuideModal
+          target={guideModalTarget}
+          rouletteVariant={guideModalRouletteVariant ?? snapshot.config.rouletteVariant}
+          onClose={closeGuideModal}
+        />
+      </>
     );
   }
 
@@ -230,6 +250,16 @@ export const PlayerPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => openGuideModal('all')}
+              className="inline-flex items-center gap-1 rounded-sm border border-vermilion/50 bg-vermilion/10 px-2.5 py-2 text-xs font-bold text-vermilion hover:bg-vermilion/20"
+              title="7종 게임 규칙 & 용어 사전"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">전체 가이드</span>
+            </button>
 
             <button
               type="button"
@@ -345,6 +375,18 @@ export const PlayerPage: React.FC = () => {
 
       <MathToastStack />
       <LegalBanner compact />
+      <GameGuideModal
+        target={guideModalTarget}
+        rouletteVariant={guideModalRouletteVariant ?? snapshot.config.rouletteVariant}
+        onClose={closeGuideModal}
+        onSelectGame={
+          !visit && !soloBusy
+            ? (g) => {
+                setSelectedGame(g);
+              }
+            : undefined
+        }
+      />
       {!visit && !soloBusy && (
         <BankruptcyModal
           player={currentPlayer}

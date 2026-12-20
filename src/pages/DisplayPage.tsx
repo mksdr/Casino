@@ -1,7 +1,7 @@
 import { ThemeSelect } from '../components/ThemeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Award, Spade, Radio, Shield, Users, Volume2, VolumeX } from 'lucide-react';
+import { Activity, Award, BookOpen, Radio, Shield, Spade, Users, Volume2, VolumeX } from 'lucide-react';
 import { RouletteVariant } from '../adapters/types';
 import { DieFace } from '../components/DieFace';
 import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
@@ -11,6 +11,7 @@ import { RouletteWheel } from '../components/RouletteWheel';
 import { useCasino } from '../context/CasinoContext';
 import { BaccaratHandOutcome } from '../engine/baccarat';
 import { multiplierAtSeconds } from '../engine/crash';
+import { getGameGuide } from '../engine/gameGuides';
 import { GAME_META } from '../engine/mathInsights';
 import { RoulettePocket } from '../engine/roulette';
 import { SicBoOutcome } from '../engine/sicbo';
@@ -144,6 +145,19 @@ export const DisplayPage: React.FC = () => {
                   : activeGroup.status === 'locked'
                     ? '베팅 마감! 곧 결과를 공개합니다'
                     : 'LIVE 진행 및 결과 공개 중!'}
+              </span>
+            </div>
+
+            {/* 1-Line Beginner Rule Caption for Audience / Projector */}
+            <div className="mb-4 flex items-center gap-2 rounded-sm border border-ink/25 bg-paper/85 px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink">
+              <BookOpen className="h-4 w-4 shrink-0 text-vermilion" />
+              <span>
+                {
+                  getGameGuide(
+                    activeGroup.gameType,
+                    (activeGroup.config?.rouletteVariant as RouletteVariant) ?? 'european',
+                  ).displayCaption
+                }
               </span>
             </div>
 

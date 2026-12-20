@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Flame, Rocket, TrendingUp } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { useCasino } from '../context/CasinoContext';
 import { evaluateCrashBet, multiplierAtSeconds, secondsForMultiplier } from '../engine/crash';
 import { detectMathToast } from '../engine/mathInsights';
@@ -233,19 +233,27 @@ export const CrashGame: React.FC = () => {
   const handleLaunch = () => run('crash');
   const handleCashout = () => run('cashout');
 
+  const parsedAuto = Math.max(1.05, Number(flight?.auto ?? autoCashout) || 2);
+  const autoPreviewReturn = Math.floor((flight?.wager ?? effectiveWager) * parsedAuto);
+
   return (
     <div className="game crash">
-      <MathInsightPanel gameType="crash" />
+      <GameInfoHeader gameType="crash" />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Live Crash Graph */}
         <div className="playfield rounded-sm p-5 lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-bold text-ink">CRASH MULTIPLIER</h2>
-              <p className="text-[11px] text-ink">터지기 전에 캐시아웃 버튼을 누르세요!</p>
+              <h2 className="font-display text-lg font-bold text-ink">CRASH · 크래시</h2>
+              <p className="text-[11px] text-ink">
+                그래프가 터지기 전에 멈추기(캐시아웃)를 누르면 현재 배율만큼 획득!
+              </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {history.length > 0 && (
+                <span className="text-[10px] font-semibold text-ink/75">최근 폭발:</span>
+              )}
               {history.slice(0, 6).map((h, i) => (
                 <span
                   key={i}
@@ -322,7 +330,7 @@ export const CrashGame: React.FC = () => {
 
             <div className="rounded-sm border border-ink/20 bg-paper/70 p-3.5 space-y-2.5">
               <label className="flex items-center justify-between text-xs font-semibold text-ink">
-                <span>자동 캐시아웃 목표 배율</span>
+                <span>자동 멈추기 (자동 캐시아웃)</span>
                 <input
                   type="checkbox"
                   checked={flight ? flight.auto !== null : useAuto}
@@ -331,6 +339,9 @@ export const CrashGame: React.FC = () => {
                   className="h-4 w-4 accent-vermilion"
                 />
               </label>
+              <p className="text-[11px] text-ink/80">
+                켜 두면 목표 배율에 닿는 순간 자동으로 멈춰 수익을 챙깁니다.
+              </p>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -356,10 +367,16 @@ export const CrashGame: React.FC = () => {
                     }}
                     className="flex-1 rounded-md border border-ink/25 bg-paper py-1 font-mono text-[11px] text-ink hover:bg-paper"
                   >
-                    {preset}x
+                    {preset}배
                   </button>
                 ))}
               </div>
+              {(flight ? flight.auto !== null : useAuto) && (
+                <p className="text-[11px] font-semibold text-jade">
+                  목표 도달 시 예상 수령:{' '}
+                  <span className="font-mono">{autoPreviewReturn.toLocaleString()} 칩</span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -370,8 +387,8 @@ export const CrashGame: React.FC = () => {
               className="w-full  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper hover:brightness-110"
             >
               <TrendingUp className="h-5 w-5" />
-              지금 캐시아웃! (
-              {Math.floor((flight?.wager ?? effectiveWager) * currentMult).toLocaleString()} 칩)
+              지금 멈추기 · 캐시아웃! (
+              {Math.floor((flight?.wager ?? effectiveWager) * currentMult).toLocaleString()} 칩 수령)
             </button>
           ) : (
             <button

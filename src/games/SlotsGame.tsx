@@ -3,7 +3,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import { detectMathToast } from '../engine/mathInsights';
 import {
@@ -130,20 +130,20 @@ export const SlotsGame: React.FC = () => {
 
   return (
     <div className="game slots">
-      <MathInsightPanel gameType="slots" />
+      <GameInfoHeader gameType="slots" />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Slot Machine Cabinet */}
         <div className="playfield rounded-sm p-6 lg:col-span-7 flex flex-col items-center justify-between gap-5">
           <div className="w-full flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-ink">ROYAL 3-REEL SLOTS</h2>
+              <h2 className="font-display text-lg font-bold text-ink">SLOTS · 3릴 슬롯머신</h2>
               <p className="text-[11px] text-ink">
-                투명 공개 가중치 · 정확 계산 RTP {(EXACT_SLOT_RTP * 100).toFixed(2)}%
+                같은 그림 3개 또는 체리 맞추기 · 평균 환수율 {(EXACT_SLOT_RTP * 100).toFixed(2)}%
               </p>
             </div>
             <span className="rounded-full border border-ink/40 bg-vermilion/15 px-2.5 py-1 font-mono text-[11px] text-ink">
-              최대 180×
+              최대 180배
             </span>
           </div>
 
@@ -212,10 +212,11 @@ export const SlotsGame: React.FC = () => {
         <div className="print-panel rounded-sm p-5 lg:col-span-5 space-y-3">
           <div>
             <h3 className="text-sm font-extrabold text-ink">
-              투명 공개 배당표 &amp; 릴 가중치
+              배당표 &amp; 나올 확률 (원금 포함 수령)
             </h3>
             <p className="text-[11px] text-ink">
-              각 릴은 40칸으로 구성되며, 3릴 독립 확률의 곱으로 당첨률이 결정됩니다.
+              릴 1칸당 40개 중 등장 비중 공개 · 현재{' '}
+              <strong className="font-mono">{effectiveWager.toLocaleString()}칩</strong> 베팅 기준
             </p>
           </div>
 
@@ -229,28 +230,55 @@ export const SlotsGame: React.FC = () => {
                   className="flex items-center justify-between rounded-sm border border-ink/20 bg-paper/70 px-3 py-2"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-lg"><ReelArt id={sym.id} /></span>
+                    <span className="text-lg">
+                      <ReelArt id={sym.id} />
+                    </span>
                     <div>
-                      <p className="font-bold text-ink">{sym.label} × 3</p>
-                      <p className="font-mono text-[10px] text-ink">
-                        가중치 {sym.weight}/{SLOT_TOTAL_WEIGHT} · 3일치 {pTriple.toFixed(3)}%
+                      <p className="font-bold text-ink">{sym.label} 3개 일치</p>
+                      <p className="font-mono text-[10px] text-ink/80">
+                        비중 {sym.weight}/{SLOT_TOTAL_WEIGHT} · 확률 {pTriple.toFixed(3)}%
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono text-sm font-extrabold text-ink">
-                    {sym.tripleMultiplier}×
-                  </span>
+                  <div className="text-right">
+                    <span className="font-mono text-sm font-extrabold text-ink">
+                      {sym.tripleMultiplier}배
+                    </span>
+                    <p className="font-mono text-[10px] text-ink/75">
+                      {(effectiveWager * sym.tripleMultiplier).toLocaleString()}칩
+                    </p>
+                  </div>
                 </div>
               );
             })}
 
             <div className="flex items-center justify-between rounded-sm border border-emerald-500/25 bg-jade/10 px-3 py-2">
-              <span className="font-semibold text-jade">체리 아무 위치 2개</span>
-              <span className="font-mono font-bold text-jade">1.5×</span>
+              <div>
+                <span className="font-semibold text-jade">체리 아무 위치 2개</span>
+                <p className="text-[10px] text-ink/80">원금 포함 1.5배 (+50% 이익)</p>
+              </div>
+              <div className="text-right">
+                <span className="font-mono font-bold text-jade">1.5배</span>
+                <p className="font-mono text-[10px] text-jade">
+                  {Math.floor(effectiveWager * 1.5).toLocaleString()}칩
+                </p>
+              </div>
             </div>
-            <div className="flex items-center justify-between rounded-sm border border-amber-500/25 bg-amber-950/25 px-3 py-2">
-              <span className="font-semibold text-vermilion">체리 아무 위치 1개 (LDW)</span>
-              <span className="font-mono font-bold text-vermilion">0.5×</span>
+            <div className="flex items-center justify-between rounded-sm border border-amber-500/35 bg-vermilion/10 px-3 py-2">
+              <div>
+                <span className="font-semibold text-vermilion">
+                  체리 아무 위치 1개 (실제 손실 · LDW)
+                </span>
+                <p className="text-[10px] text-ink/80">
+                  베팅액의 절반만 돌려받아요 (축하음이 나도 손해!)
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="font-mono font-bold text-vermilion">0.5배</span>
+                <p className="font-mono text-[10px] text-vermilion">
+                  {Math.floor(effectiveWager * 0.5).toLocaleString()}칩
+                </p>
+              </div>
             </div>
           </div>
         </div>

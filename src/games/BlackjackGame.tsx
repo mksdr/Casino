@@ -1,10 +1,19 @@
 import React, { useRef, useState } from 'react';
-import { Layers, PlusCircle, ShieldAlert, ArrowRight, Square } from 'lucide-react';
+import {
+  ArrowRight,
+  Layers,
+  Lightbulb,
+  PlusCircle,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
+} from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { PlayingCard } from '../components/PlayingCard';
 import { useCasino } from '../context/CasinoContext';
+import { getBlackjackHint } from '../engine/beginnerHints';
 import {
   canSplitHand,
   estimateBustProbabilityOnHit,
@@ -22,7 +31,14 @@ interface PlayerHandState {
 }
 
 export const BlackjackGame: React.FC = () => {
-  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
+  const {
+    snapshot,
+    currentPlayer,
+    playSolo,
+    pushToast,
+    beginnerHintsEnabled,
+    toggleBeginnerHints,
+  } = useCasino();
   const [wager, setWager] = useState(500);
   const pending = currentPlayer?.solo?.game === 'blackjack' ? currentPlayer.solo : null;
   const phase = pending ? 'playing' : 'idle';
@@ -96,41 +112,63 @@ export const BlackjackGame: React.FC = () => {
     }
   };
   const dealerEval = evaluateBlackjackHand(dealerCards);
+  const hasHiddenDealerCard = dealerCards.some((c) => c.faceDown);
   const bustProb =
     phase === 'playing' && activeHand ? estimateBustProbabilityOnHit(activeHand.cards) : null;
+  const hint =
+    phase === 'playing' && activeHand
+      ? getBlackjackHint(activeHand.cards, dealerCards[0], {
+          canDouble: !!canDouble,
+          canSplit: !!canSplit,
+        })
+      : null;
 
   return (
     <div className="game blackjack">
-      <MathInsightPanel gameType="blackjack" />
+      <GameInfoHeader gameType="blackjack" />
 
       <div className="playfield rounded-sm p-5 space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">BLACKJACK</h2>
-            <p className="text-[11px] text-ink">6덱 슈 · 블랙잭 3:2 · 딜러 17 스탠드</p>
+            <h2 className="font-display text-lg font-bold text-ink">BLACKJACK · 블랙잭</h2>
+            <p className="text-[11px] text-ink">
+              21에 가깝게 만들기 · 첫 2장 21은 2.5배 · 딜러는 17점 이상 멈춤
+            </p>
           </div>
-          {bustProb !== null && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 font-mono text-[11px] font-bold text-vermilion">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              히트 시 버스트 확률 {(bustProb * 100).toFixed(1)}%
-            </span>
-          )}
+          {bustProb !== null &&
+            (bustProb === 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-jade/40 bg-jade/12 px-3 py-1 font-mono text-[11px] font-bold text-jade">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                안전! 1장 더 받아도 버스트 0%
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 font-mono text-[11px] font-bold text-vermilion">
+                <ShieldAlert className="h-3.5 w-3.5" />
+                1장 더 받으면 21 초과(버스트) {(bustProb * 100).toFixed(1)}%
+              </span>
+            ))}
         </div>
 
         {/* Dealer Hand */}
         <div className="space-y-2 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-ink/25 bg-paper/75 px-3 py-1 text-xs">
-            <span className="font-bold text-ink">DEALER</span>
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-ink/25 bg-paper/75 px-3 py-1 text-xs">
+            <span className="font-bold text-ink">딜러 (DEALER)</span>
             <span className="font-mono font-extrabold text-ink">
-              {dealerCards.length > 0 ? dealerEval.total : '-'}
-              {dealerEval.isBust ? ' BUST' : ''}
+              {dealerCards.length > 0
+                ? hasHiddenDealerCard
+                  ? `공개 ${dealerEval.total}점 + 숨긴 1장`
+                  : `${dealerEval.total}점`
+                : '-'}
+              {dealerEval.isBust ? ' · 21 초과(버스트)' : ''}
             </span>
           </div>
           <div className="flex min-h-[104px] items-center justify-center gap-2">
             {dealerCards.length > 0 ? (
               dealerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
             ) : (
-              <div className="deck" aria-label="딜러 패 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
+              <div className="deck" aria-label="딜러 패 대기 중">
+                <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
+              </div>
             )}
           </div>
         </div>
@@ -138,8 +176,8 @@ export const BlackjackGame: React.FC = () => {
         {/* Player Hands */}
         <div className={`grid gap-4 ${hands.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
           {hands.length === 0 ? (
-            <div className="flex min-h-[112px] items-center justify-center rounded-sm border border-dashed border-ink/20 text-xs text-ink">
-              베팅을 선택하고 딜(Deal) 버튼을 눌러 시작하세요.
+            <div className="flex min-h-[112px] items-center justify-center rounded-sm border border-dashed border-ink/20 px-3 text-center text-xs text-ink">
+              칩 금액을 고르고 아래 &ldquo;카드 받기 (Deal)&rdquo; 버튼을 눌러 시작하세요.
             </div>
           ) : (
             hands.map((hand, idx) => {
@@ -154,12 +192,14 @@ export const BlackjackGame: React.FC = () => {
                       : 'border-ink/20 bg-paper/60'
                   }`}
                 >
-                  <div className="flex items-center justify-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
                     <span className="font-bold text-ink">
-                      {hands.length > 1 ? `핸드 ${idx + 1}` : 'PLAYER'}
+                      {hands.length > 1 ? `내 패 ${idx + 1}` : '내 패 (PLAYER)'}
                     </span>
                     <span className="rounded-full bg-paper px-2.5 py-0.5 font-mono font-extrabold text-ink">
-                      {ev.isSoft ? `Soft ${ev.total}` : ev.total}
+                      {ev.isSoft
+                        ? `Soft ${ev.total}점 (A=11, 넘으면 1)`
+                        : `${ev.total}점`}
                     </span>
                     <span className="font-mono text-[11px] text-ink">
                       ({hand.wager.toLocaleString()}칩)
@@ -197,46 +237,142 @@ export const BlackjackGame: React.FC = () => {
       </div>
 
       {/* Action Controls */}
-      <div className="print-panel rounded-sm p-5 space-y-4">
+      <div className="print-panel rounded-sm p-5 space-y-3.5">
         {phase === 'playing' ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => move('hit')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-sm press py-3.5 text-sm font-extrabold text-ink shadow hover:brightness-110"
-            >
-              <PlusCircle className="h-4 w-4" />
-              히트 (Hit)
-            </button>
-            <button
-              type="button"
-              onClick={() => move('stand')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-ink/50 bg-vermilion/20 py-3.5 text-sm font-extrabold text-ink hover:bg-vermilion/30"
-            >
-              <Square className="h-4 w-4" />
-              스탠드 (Stand)
-            </button>
-            <button
-              type="button"
-              disabled={!canDouble}
-              onClick={() => move('double')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-sky-400/40 bg-sky-500/20 py-3.5 text-sm font-bold text-navy hover:bg-sky-500/30 disabled:opacity-35"
-            >
-              더블다운 (2×)
-            </button>
-            <button
-              type="button"
-              disabled={!canSplit}
-              onClick={() => move('split')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-purple-400/40 bg-purple-500/20 py-3.5 text-sm font-bold text-navy hover:bg-purple-500/30 disabled:opacity-35"
-            >
-              <Layers className="h-4 w-4" />
-              스플릿
-            </button>
-          </div>
+          <>
+            {/* Beginner Hint Banner (Toggleable, ON by default per visitor) */}
+            <div className="rounded-sm border border-jade/40 bg-jade/10 px-3 py-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-jade">
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  초보 추천 힌트
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={beginnerHintsEnabled}
+                  onClick={toggleBeginnerHints}
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold transition ${
+                    beginnerHintsEnabled
+                      ? 'border-jade bg-jade text-paper'
+                      : 'border-ink/30 bg-paper text-ink'
+                  }`}
+                >
+                  {beginnerHintsEnabled ? '켜짐 ON' : '꺼짐 OFF'}
+                </button>
+              </div>
+              {beginnerHintsEnabled && hint ? (
+                <p className="text-xs leading-snug text-ink">
+                  <strong className="text-jade">추천: {hint.label}</strong> — {hint.reason}
+                </p>
+              ) : (
+                <p className="text-[11px] text-ink/75">
+                  힌트가 꺼져 있습니다. 켜면 수학적 기본 전략에 따른 추천 행동을 알려드려요.
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => move('hit')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm press py-3 px-2 text-center text-paper shadow hover:brightness-110 ${
+                  beginnerHintsEnabled && hint?.action === 'hit'
+                    ? 'ring-2 ring-jade ring-offset-2'
+                    : ''
+                }`}
+              >
+                {beginnerHintsEnabled && hint?.action === 'hit' && (
+                  <span className="absolute -top-2 right-1.5 rounded-full bg-jade px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                    추천
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold">
+                  <PlusCircle className="h-4 w-4 shrink-0" />
+                  카드 1장 더
+                </span>
+                <span className="text-[10px] opacity-90">히트 (Hit)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => move('stand')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-ink/50 bg-vermilion/20 py-3 px-2 text-center text-ink hover:bg-vermilion/30 ${
+                  beginnerHintsEnabled && hint?.action === 'stand'
+                    ? 'ring-2 ring-jade ring-offset-2'
+                    : ''
+                }`}
+              >
+                {beginnerHintsEnabled && hint?.action === 'stand' && (
+                  <span className="absolute -top-2 right-1.5 rounded-full bg-jade px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                    추천
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold">
+                  <Square className="h-3.5 w-3.5 shrink-0" />
+                  여기서 멈추기
+                </span>
+                <span className="text-[10px] text-ink/80">스탠드 (Stand)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canDouble}
+                onClick={() => move('double')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-sky-400/40 bg-sky-500/20 py-3 px-2 text-center text-navy hover:bg-sky-500/30 disabled:opacity-35 ${
+                  beginnerHintsEnabled && hint?.action === 'double'
+                    ? 'ring-2 ring-jade ring-offset-2'
+                    : ''
+                }`}
+              >
+                {beginnerHintsEnabled && hint?.action === 'double' && (
+                  <span className="absolute -top-2 right-1.5 rounded-full bg-jade px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                    추천
+                  </span>
+                )}
+                <span className="text-xs sm:text-sm font-bold">베팅 2배·1장만</span>
+                <span className="text-[10px] text-ink/80">더블다운 (첫 2장만)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canSplit}
+                onClick={() => move('split')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-purple-400/40 bg-purple-500/20 py-3 px-2 text-center text-navy hover:bg-purple-500/30 disabled:opacity-35 ${
+                  beginnerHintsEnabled && hint?.action === 'split'
+                    ? 'ring-2 ring-jade ring-offset-2'
+                    : ''
+                }`}
+              >
+                {beginnerHintsEnabled && hint?.action === 'split' && (
+                  <span className="absolute -top-2 right-1.5 rounded-full bg-jade px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                    추천
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold">
+                  <Layers className="h-3.5 w-3.5 shrink-0" />패 나누기
+                </span>
+                <span className="text-[10px] text-ink/80">스플릿 (같은 점수 2장)</span>
+              </button>
+            </div>
+          </>
         ) : (
           <>
             <ChipSelector value={effectiveWager} onChange={setWager} maxAllowed={maxAllowed} />
+            <div className="flex items-center justify-between text-[11px] text-ink">
+              <span>
+                일반 승리 <strong className="font-mono">2배 (1:1)</strong> · 첫 2장 21{' '}
+                <strong className="font-mono text-jade">2.5배 (3:2)</strong>
+              </span>
+              <button
+                type="button"
+                onClick={toggleBeginnerHints}
+                className="inline-flex items-center gap-1 font-semibold text-jade underline-offset-2 hover:underline"
+              >
+                <Lightbulb className="h-3 w-3" />
+                초보 힌트 {beginnerHintsEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
             <button
               type="button"
               disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
@@ -244,7 +380,7 @@ export const BlackjackGame: React.FC = () => {
               className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
               <ArrowRight className="h-4 w-4" />
-              카드 배부 (Deal · {effectiveWager.toLocaleString()} 칩)
+              카드 받기 (Deal · {effectiveWager.toLocaleString()} 칩)
             </button>
           </>
         )}
