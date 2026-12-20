@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Layers, PlusCircle, ShieldAlert, Sparkles, Square } from 'lucide-react';
+import { Layers, PlusCircle, ShieldAlert, ArrowRight, Square } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
@@ -100,17 +100,17 @@ export const BlackjackGame: React.FC = () => {
     phase === 'playing' && activeHand ? estimateBustProbabilityOnHit(activeHand.cards) : null;
 
   return (
-    <div className="space-y-4">
+    <div className="game blackjack">
       <MathInsightPanel gameType="blackjack" />
 
-      <div className="felt-table rounded-2xl p-5 space-y-6">
+      <div className="playfield rounded-sm p-5 space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-display text-lg font-bold text-gold-300">BLACKJACK</h2>
-            <p className="text-[11px] text-[#bdb5a5]">6덱 슈 · 블랙잭 3:2 · 딜러 17 스탠드</p>
+            <h2 className="font-display text-lg font-bold text-ink">BLACKJACK</h2>
+            <p className="text-[11px] text-ink">6덱 슈 · 블랙잭 3:2 · 딜러 17 스탠드</p>
           </div>
           {bustProb !== null && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 font-mono text-[11px] font-bold text-amber-200">
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 font-mono text-[11px] font-bold text-vermilion">
               <ShieldAlert className="h-3.5 w-3.5" />
               히트 시 버스트 확률 {(bustProb * 100).toFixed(1)}%
             </span>
@@ -119,9 +119,9 @@ export const BlackjackGame: React.FC = () => {
 
         {/* Dealer Hand */}
         <div className="space-y-2 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-gold-500/25 bg-felt-950/75 px-3 py-1 text-xs">
-            <span className="font-bold text-[#cfc6b6]">DEALER</span>
-            <span className="font-mono font-extrabold text-gold-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-ink/25 bg-paper/75 px-3 py-1 text-xs">
+            <span className="font-bold text-ink">DEALER</span>
+            <span className="font-mono font-extrabold text-ink">
               {dealerCards.length > 0 ? dealerEval.total : '-'}
               {dealerEval.isBust ? ' BUST' : ''}
             </span>
@@ -130,7 +130,7 @@ export const BlackjackGame: React.FC = () => {
             {dealerCards.length > 0 ? (
               dealerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
             ) : (
-              <span className="text-xs text-[#7c7568]">딜러 패 대기 중</span>
+              <div className="deck" aria-label="딜러 패 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
             )}
           </div>
         </div>
@@ -138,7 +138,7 @@ export const BlackjackGame: React.FC = () => {
         {/* Player Hands */}
         <div className={`grid gap-4 ${hands.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
           {hands.length === 0 ? (
-            <div className="flex min-h-[112px] items-center justify-center rounded-xl border border-dashed border-gold-500/20 text-xs text-[#7c7568]">
+            <div className="flex min-h-[112px] items-center justify-center rounded-sm border border-dashed border-ink/20 text-xs text-ink">
               베팅을 선택하고 딜(Deal) 버튼을 눌러 시작하세요.
             </div>
           ) : (
@@ -148,24 +148,24 @@ export const BlackjackGame: React.FC = () => {
               return (
                 <div
                   key={idx}
-                  className={`rounded-2xl border p-4 text-center space-y-2.5 transition ${
+                  className={`rounded-sm border p-4 text-center space-y-2.5 transition ${
                     isActive
-                      ? 'border-gold-400 bg-gold-500/10 ring-2 ring-gold-300/60'
-                      : 'border-gold-500/20 bg-felt-950/60'
+                      ? 'border-ink bg-vermilion/10 ring-2 ring-vermilion/60'
+                      : 'border-ink/20 bg-paper/60'
                   }`}
                 >
                   <div className="flex items-center justify-center gap-2 text-xs">
-                    <span className="font-bold text-white">
+                    <span className="font-bold text-ink">
                       {hands.length > 1 ? `핸드 ${idx + 1}` : 'PLAYER'}
                     </span>
-                    <span className="rounded-full bg-felt-800 px-2.5 py-0.5 font-mono font-extrabold text-gold-300">
+                    <span className="rounded-full bg-paper px-2.5 py-0.5 font-mono font-extrabold text-ink">
                       {ev.isSoft ? `Soft ${ev.total}` : ev.total}
                     </span>
-                    <span className="font-mono text-[11px] text-[#bdb5a5]">
+                    <span className="font-mono text-[11px] text-ink">
                       ({hand.wager.toLocaleString()}칩)
                     </span>
                     {hand.outcomeText && (
-                      <span className="rounded bg-gold-500/20 px-2 py-0.5 text-[11px] font-bold text-gold-200">
+                      <span className="rounded bg-vermilion/20 px-2 py-0.5 text-[11px] font-bold text-ink">
                         {hand.outcomeText}
                       </span>
                     )}
@@ -183,12 +183,12 @@ export const BlackjackGame: React.FC = () => {
 
         {banner && (
           <div
-            className={`rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+            className={`rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
               banner.tone === 'win'
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
                 : banner.tone === 'loss'
-                  ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
-                  : 'border-gold-400/35 bg-gold-500/15 text-gold-200'
+                  ? 'border-rose-400/35 bg-rose-500/15 text-vermilion'
+                  : 'border-ink/35 bg-vermilion/15 text-ink'
             }`}
           >
             {banner.text}
@@ -197,13 +197,13 @@ export const BlackjackGame: React.FC = () => {
       </div>
 
       {/* Action Controls */}
-      <div className="gold-card rounded-2xl p-5 space-y-4">
+      <div className="print-panel rounded-sm p-5 space-y-4">
         {phase === 'playing' ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <button
               type="button"
               onClick={() => move('hit')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 py-3.5 text-sm font-extrabold text-white shadow hover:brightness-110"
+              className="inline-flex items-center justify-center gap-1.5 rounded-sm press py-3.5 text-sm font-extrabold text-ink shadow hover:brightness-110"
             >
               <PlusCircle className="h-4 w-4" />
               히트 (Hit)
@@ -211,7 +211,7 @@ export const BlackjackGame: React.FC = () => {
             <button
               type="button"
               onClick={() => move('stand')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gold-400/50 bg-gold-500/20 py-3.5 text-sm font-extrabold text-gold-200 hover:bg-gold-500/30"
+              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-ink/50 bg-vermilion/20 py-3.5 text-sm font-extrabold text-ink hover:bg-vermilion/30"
             >
               <Square className="h-4 w-4" />
               스탠드 (Stand)
@@ -220,7 +220,7 @@ export const BlackjackGame: React.FC = () => {
               type="button"
               disabled={!canDouble}
               onClick={() => move('double')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 py-3.5 text-sm font-bold text-sky-200 hover:bg-sky-500/30 disabled:opacity-35"
+              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-sky-400/40 bg-sky-500/20 py-3.5 text-sm font-bold text-navy hover:bg-sky-500/30 disabled:opacity-35"
             >
               더블다운 (2×)
             </button>
@@ -228,7 +228,7 @@ export const BlackjackGame: React.FC = () => {
               type="button"
               disabled={!canSplit}
               onClick={() => move('split')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-400/40 bg-purple-500/20 py-3.5 text-sm font-bold text-purple-200 hover:bg-purple-500/30 disabled:opacity-35"
+              className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-purple-400/40 bg-purple-500/20 py-3.5 text-sm font-bold text-navy hover:bg-purple-500/30 disabled:opacity-35"
             >
               <Layers className="h-4 w-4" />
               스플릿
@@ -241,9 +241,9 @@ export const BlackjackGame: React.FC = () => {
               type="button"
               disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
               onClick={() => move('blackjack')}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
-              <Sparkles className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" />
               카드 배부 (Deal · {effectiveWager.toLocaleString()} 칩)
             </button>
           </>

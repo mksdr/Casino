@@ -48,22 +48,17 @@ export const DieFace: React.FC<{ value: number; rolling?: boolean; size?: number
       width={size}
       height={size}
       viewBox="0 0 100 100"
-      className={`drop-shadow-[0_8px_16px_rgba(0,0,0,0.65)] ${rolling ? 'animate-dice-shake' : ''}`}
+      className={` ${rolling ? 'animate-dice-shake' : ''}`}
     >
-      <defs>
-        <linearGradient id="dieIvory" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fffdf7" />
-          <stop offset="100%" stopColor="#e7dec8" />
-        </linearGradient>
-      </defs>
+      <rect x="1" y="1" width="98" height="98" rx="14" fill="none" stroke="currentColor" />
       <rect
         x="4"
         y="4"
         width="92"
         height="92"
-        rx="18"
-        fill="url(#dieIvory)"
-        stroke="#d4af37"
+        rx="11"
+        fill="#fcf6e5"
+        stroke="#24221f"
         strokeWidth="3"
       />
       {pips.map(([cx, cy], idx) => (
@@ -72,7 +67,7 @@ export const DieFace: React.FC<{ value: number; rolling?: boolean; size?: number
           cx={cx}
           cy={cy}
           r={safeVal === 1 ? 13 : 9}
-          fill={isRed ? '#b91c1c' : '#18181b'}
+          fill={isRed ? '#c63822' : '#18181b'}
         />
       ))}
     </svg>

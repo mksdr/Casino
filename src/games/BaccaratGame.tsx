@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
 import { PlayingCard } from '../components/PlayingCard';
-import { useCasino } from '../context/CasinoContext';
+import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import {
   BaccaratBetTarget,
   BaccaratHandOutcome,
@@ -25,21 +25,21 @@ const TARGETS: Array<{
     label: '플레이어 PLAYER',
     odds: '1 : 1',
     edge: 'HE 1.24%',
-    cls: 'border-sky-400/40 bg-sky-900/40 hover:bg-sky-800/50',
+    cls: 'border-sky-400/40 bg-navy/10 hover:bg-sky-800/50',
   },
   {
     id: 'tie',
     label: '타이 TIE',
     odds: '8 : 1',
     edge: 'HE 14.36%',
-    cls: 'border-emerald-400/40 bg-emerald-900/40 hover:bg-emerald-800/50',
+    cls: 'border-emerald-400/40 bg-jade/10 hover:bg-emerald-800/50',
   },
   {
     id: 'banker',
     label: '뱅커 BANKER',
     odds: '0.95 : 1',
     edge: 'HE 1.06%',
-    cls: 'border-rose-400/40 bg-rose-900/40 hover:bg-rose-800/50',
+    cls: 'border-rose-400/40 bg-vermilion/10 hover:bg-rose-800/50',
   },
 ];
 
@@ -147,18 +147,20 @@ export const BaccaratGame: React.FC = () => {
     }
   };
 
+  useRoundAnimation(dealing);
+
   return (
-    <div className="space-y-4">
+    <div className="game baccarat">
       <MathInsightPanel gameType="baccarat" />
 
-      <div className="felt-table rounded-2xl p-5 space-y-5">
+      <div className="playfield rounded-sm p-5 space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-display text-lg font-bold text-gold-300">BACCARAT</h2>
-            <p className="text-[11px] text-[#bdb5a5]">표준 Punto Banco 3번째 카드 규칙</p>
+            <h2 className="font-display text-lg font-bold text-ink">BACCARAT</h2>
+            <p className="text-[11px] text-ink">표준 Punto Banco 3번째 카드 규칙</p>
           </div>
           {lastHand?.natural && (
-            <span className="rounded-full border border-gold-300/60 bg-gold-500/20 px-3 py-1 font-mono text-xs font-extrabold text-gold-200">
+            <span className="rounded-full border border-ink/60 bg-vermilion/20 px-3 py-1 font-mono text-xs font-extrabold text-ink">
               NATURAL {Math.max(lastHand.playerScore, lastHand.bankerScore)}!
             </span>
           )}
@@ -167,15 +169,15 @@ export const BaccaratGame: React.FC = () => {
         {/* Player vs Banker Table */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div
-            className={`rounded-2xl border p-4 text-center space-y-3 transition ${
+            className={`rounded-sm border p-4 text-center space-y-3 transition ${
               lastHand?.winner === 'player'
-                ? 'border-sky-400 bg-sky-950/40 ring-2 ring-sky-400/50'
-                : 'border-gold-500/20 bg-felt-950/55'
+                ? 'border-sky-400 bg-navy/10 ring-2 ring-sky-400/50'
+                : 'border-ink/20 bg-paper/55'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold tracking-wider text-sky-300">PLAYER</span>
-              <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-sky-200">
+              <span className="text-xs font-extrabold tracking-wider text-navy">PLAYER</span>
+              <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-navy">
                 {lastHand ? lastHand.playerScore : '-'}
               </span>
             </div>
@@ -183,21 +185,21 @@ export const BaccaratGame: React.FC = () => {
               {lastHand ? (
                 lastHand.playerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
               ) : (
-                <span className="text-xs text-[#7d7567]">카드 대기 중</span>
+                <div className="deck" aria-label="카드 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
               )}
             </div>
           </div>
 
           <div
-            className={`rounded-2xl border p-4 text-center space-y-3 transition ${
+            className={`rounded-sm border p-4 text-center space-y-3 transition ${
               lastHand?.winner === 'banker'
-                ? 'border-rose-400 bg-rose-950/40 ring-2 ring-rose-400/50'
-                : 'border-gold-500/20 bg-felt-950/55'
+                ? 'border-rose-400 bg-vermilion/10 ring-2 ring-rose-400/50'
+                : 'border-ink/20 bg-paper/55'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold tracking-wider text-rose-300">BANKER</span>
-              <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-rose-200">
+              <span className="text-xs font-extrabold tracking-wider text-vermilion">BANKER</span>
+              <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-vermilion">
                 {lastHand ? lastHand.bankerScore : '-'}
               </span>
             </div>
@@ -205,7 +207,7 @@ export const BaccaratGame: React.FC = () => {
               {lastHand ? (
                 lastHand.bankerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
               ) : (
-                <span className="text-xs text-[#7d7567]">카드 대기 중</span>
+                <div className="deck" aria-label="카드 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
               )}
             </div>
           </div>
@@ -213,12 +215,12 @@ export const BaccaratGame: React.FC = () => {
 
         {banner && (
           <div
-            className={`rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+            className={`rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
               banner.tone === 'win'
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
                 : banner.tone === 'loss'
-                  ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
-                  : 'border-gold-400/35 bg-gold-500/15 text-gold-200'
+                  ? 'border-rose-400/35 bg-rose-500/15 text-vermilion'
+                  : 'border-ink/35 bg-vermilion/15 text-ink'
             }`}
           >
             {banner.text}
@@ -227,17 +229,17 @@ export const BaccaratGame: React.FC = () => {
 
         {/* Roadmap (Bead Plate) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-[#a79e8d]">
+          <p className="text-[11px] text-ink">
             로드맵 기록표 (참고용 — 과거 줄은 다음 확률에 영향을 주지 않습니다)
           </p>
-          <div className="flex flex-wrap gap-1.5 min-h-[28px] rounded-xl border border-gold-500/15 bg-felt-950/60 p-2">
+          <div className="flex flex-wrap gap-1.5 min-h-[28px] rounded-sm border border-ink/15 bg-paper/60 p-2">
             {roadmap.length === 0 ? (
-              <span className="text-xs text-[#7c7568]">아직 기록이 없습니다.</span>
+              <span className="text-xs text-ink">아직 기록이 없습니다.</span>
             ) : (
               roadmap.map((w, i) => (
                 <span
                   key={i}
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-extrabold text-white ${
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-extrabold text-paper ${
                     w === 'player'
                       ? 'bg-sky-600'
                       : w === 'banker'
@@ -254,7 +256,7 @@ export const BaccaratGame: React.FC = () => {
       </div>
 
       {/* Betting Controls */}
-      <div className="gold-card rounded-2xl p-5 space-y-4">
+      <div className="print-panel rounded-sm p-5 space-y-4">
         <ChipSelector
           value={effectiveWager}
           onChange={setWager}
@@ -272,15 +274,15 @@ export const BaccaratGame: React.FC = () => {
                 soundEngine.play('chip');
                 setTarget(t.id);
               }}
-              className={`rounded-xl border p-3.5 text-center transition ${t.cls} ${
+              className={`rounded-sm border p-3.5 text-center transition ${t.cls} ${
                 target === t.id
-                  ? 'ring-2 ring-gold-300 scale-[1.01]'
+                  ? 'ring-2 ring-vermilion scale-[1.01]'
                   : 'opacity-80 hover:opacity-100'
               }`}
             >
-              <p className="text-xs font-extrabold text-white">{t.label}</p>
-              <p className="mt-1 font-mono text-sm font-bold text-gold-300">{t.odds}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-[#c7bfb0]">{t.edge}</p>
+              <p className="text-xs font-extrabold text-ink">{t.label}</p>
+              <p className="mt-1 font-mono text-sm font-bold text-ink">{t.odds}</p>
+              <p className="mt-0.5 font-mono text-[10px] text-ink">{t.edge}</p>
             </button>
           ))}
         </div>
@@ -289,9 +291,9 @@ export const BaccaratGame: React.FC = () => {
           type="button"
           disabled={dealing || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
           onClick={handleDeal}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
         >
-          <Sparkles className="h-4 w-4" />
+          <ArrowRight className="h-4 w-4" />
           {dealing ? '카드 배부 중...' : `카드 오픈 (${effectiveWager.toLocaleString()} 칩)`}
         </button>
       </div>

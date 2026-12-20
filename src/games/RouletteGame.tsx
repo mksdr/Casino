@@ -1,11 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { RotateCcw, ArrowRight, Trash2 } from 'lucide-react';
 import { RouletteVariant } from '../adapters/types';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
 import { RouletteWheel } from '../components/RouletteWheel';
-import { useCasino } from '../context/CasinoContext';
+import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import { detectMathToast } from '../engine/mathInsights';
 import {
   evaluateRouletteBets,
@@ -53,7 +53,7 @@ export const RouletteGame: React.FC = () => {
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
     null,
   );
-  const [showNumbers, setShowNumbers] = useState(false);
+  const [showNumbers, setShowNumbers] = useState(true);
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -93,6 +93,7 @@ export const RouletteGame: React.FC = () => {
 
     const activeBets = [...bets];
     try {
+      setLastPocket(null);
       setSpinning(true);
       const outcome = (await playSolo({ kind: 'roulette', bets: activeBets, variant }))!
         .outcomeSummary as unknown as ReturnType<typeof spinRoulette>;
@@ -173,29 +174,34 @@ export const RouletteGame: React.FC = () => {
     return nums;
   }, [variant]);
 
+  useRoundAnimation(spinning);
+
   return (
-    <div className="space-y-4">
+    <div className="game roulette">
       <MathInsightPanel gameType="roulette" rouletteVariant={variant} />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Wheel & History */}
-        <div className="felt-table rounded-2xl p-5 lg:col-span-5 flex flex-col items-center justify-between gap-4">
+        <div className="playfield rounded-sm p-5 lg:col-span-5 flex flex-col items-center justify-between gap-4">
           <div className="flex w-full items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-bold text-gold-300">ROULETTE</h2>
-              <p className="text-[11px] text-[#bdb5a5]">
+              <h2 className="font-display text-lg font-bold text-ink">ROULETTE</h2>
+              <p className="text-[11px] text-ink">
                 {variant === 'european' ? '유럽식 (37칸 · 2.70%)' : '미국식 (38칸 · 5.26%)'}
               </p>
             </div>
-            <div className="inline-flex rounded-lg border border-gold-500/30 bg-felt-950/80 p-0.5 text-[11px]">
+            <div className="inline-flex rounded-sm border border-ink/30 bg-paper/80 p-0.5 text-[11px]">
               <button
                 type="button"
                 disabled={spinning}
-                onClick={() => setLocalVariant('european')}
+                onClick={() => {
+                  setLocalVariant('european');
+                  setBets(bets.filter((b) => b.value !== '00'));
+                }}
                 className={`rounded-md px-2.5 py-1 font-semibold transition ${
                   variant === 'european'
-                    ? 'bg-gold-500/25 text-gold-200'
-                    : 'text-[#9d9584] hover:text-white'
+                    ? 'bg-vermilion/25 text-ink'
+                    : 'text-ink hover:text-vermilion'
                 }`}
               >
                 유럽식 (0)
@@ -206,8 +212,8 @@ export const RouletteGame: React.FC = () => {
                 onClick={() => setLocalVariant('american')}
                 className={`rounded-md px-2.5 py-1 font-semibold transition ${
                   variant === 'american'
-                    ? 'bg-gold-500/25 text-gold-200'
-                    : 'text-[#9d9584] hover:text-white'
+                    ? 'bg-vermilion/25 text-ink'
+                    : 'text-ink hover:text-vermilion'
                 }`}
               >
                 미국식 (00)
@@ -224,12 +230,12 @@ export const RouletteGame: React.FC = () => {
 
           {banner && (
             <div
-              className={`w-full rounded-xl border px-3.5 py-2.5 text-center text-xs font-bold ${
+              className={`w-full rounded-sm border px-3.5 py-2.5 text-center text-xs font-bold ${
                 banner.tone === 'win'
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
                   : banner.tone === 'loss'
-                    ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
-                    : 'border-gold-400/30 bg-gold-500/15 text-gold-200'
+                    ? 'border-rose-400/35 bg-rose-500/15 text-vermilion'
+                    : 'border-ink/30 bg-vermilion/15 text-ink'
               }`}
             >
               {banner.text}
@@ -238,21 +244,21 @@ export const RouletteGame: React.FC = () => {
 
           {/* Recent pockets */}
           <div className="w-full space-y-1.5">
-            <p className="text-[11px] text-[#a79e8d]">최근 결과 히스토리</p>
+            <p className="text-[11px] text-ink">최근 결과</p>
             <div className="flex flex-wrap gap-1.5 min-h-[28px]">
               {history.length === 0 ? (
-                <span className="text-xs text-[#7c7568]">아직 스핀 기록이 없습니다.</span>
+                <span className="text-xs text-ink">아직 스핀 기록이 없습니다.</span>
               ) : (
                 history.map((h, idx) => (
                   <span
                     key={`${h.pocket}-${idx}`}
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] font-bold text-white shadow ${
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] font-bold text-paper shadow ${
                       h.color === 'green'
                         ? 'bg-emerald-600 ring-1 ring-emerald-300/60'
                         : h.color === 'red'
                           ? 'bg-rose-700'
                           : 'bg-zinc-900 ring-1 ring-white/20'
-                    } ${idx === 0 ? 'ring-2 ring-gold-300 scale-105' : 'opacity-80'}`}
+                    } ${idx === 0 ? 'ring-2 ring-vermilion scale-105' : 'opacity-80'}`}
                   >
                     {h.pocket}
                   </span>
@@ -263,28 +269,28 @@ export const RouletteGame: React.FC = () => {
         </div>
 
         {/* Right: Betting board */}
-        <div className="gold-card rounded-2xl p-5 lg:col-span-7 space-y-4">
+        <div className="print-panel rounded-sm p-5 lg:col-span-7 space-y-4">
           <ChipSelector
             value={chipAmount}
             onChange={setChipAmount}
             maxAllowed={Math.min(balance, tableLimit)}
             disabled={spinning}
-            label="클릭당 추가할 칩 단위"
+            label="칩 선택"
           />
 
           {/* Outside Bets */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-gold-200">기본 베팅 (Outside Bets)</p>
+              <p className="text-xs font-semibold text-ink">기본 베팅 (Outside Bets)</p>
               <button
                 type="button"
                 onClick={() => setShowNumbers((v) => !v)}
-                className="text-xs text-gold-300 underline-offset-2 hover:underline"
+                className="text-xs text-ink underline-offset-2 hover:underline"
               >
                 {showNumbers ? '단일 숫자판 접기' : '단일 숫자 (35:1) 펼치기'}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="outside grid grid-cols-2 gap-2 sm:grid-cols-3">
               {OUTSIDE_BETS.map((opt) => {
                 const placed = bets.find((b) => b.kind === opt.kind);
                 return (
@@ -293,16 +299,16 @@ export const RouletteGame: React.FC = () => {
                     type="button"
                     disabled={spinning || maxRemainingBet <= 0}
                     onClick={() => addBet(opt.kind)}
-                    className={`relative rounded-xl border px-3 py-3 text-left transition ${
-                      opt.tone ?? 'border-gold-500/25 bg-felt-800/70 hover:bg-felt-700/80'
-                    } ${placed ? 'ring-2 ring-gold-300' : ''} disabled:opacity-45`}
+                    className={`relative rounded-sm border px-3 py-3 text-left transition ${
+                      opt.tone ?? 'border-ink/25 bg-paper/70 hover:bg-paper/80'
+                    } ${placed ? 'ring-2 ring-vermilion' : ''} disabled:opacity-45`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#faf4e8]">{opt.label}</span>
-                      <span className="font-mono text-[11px] text-gold-300">{opt.odds}</span>
+                      <span className="text-xs font-bold text-ink">{opt.label}</span>
+                      <span className="font-mono text-[11px] text-ink">{opt.odds}</span>
                     </div>
                     {placed && (
-                      <div className="mt-1 inline-flex rounded-full bg-gold-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-felt-950">
+                      <div className="bet-mark mt-1 inline-flex rounded-full bg-vermilion px-2 py-0.5 font-mono text-[10px] font-extrabold text-paper">
                         {placed.amount.toLocaleString()}
                       </div>
                     )}
@@ -315,8 +321,11 @@ export const RouletteGame: React.FC = () => {
           {/* Straight number grid (collapsible for mobile friendliness) */}
           {showNumbers && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-gold-200">단일 숫자 베팅 (35:1)</p>
-              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-9">
+              <p className="text-xs font-semibold text-ink">단일 숫자 베팅 (35:1)</p>
+              <div
+                data-variant={variant}
+                className="numbers grid grid-cols-6 gap-1.5 sm:grid-cols-9"
+              >
                 {numberList.map((num) => {
                   const color = getPocketColor(num);
                   const placed = bets.find((b) => b.kind === 'straight' && b.value === num);
@@ -326,17 +335,17 @@ export const RouletteGame: React.FC = () => {
                       type="button"
                       disabled={spinning || maxRemainingBet <= 0}
                       onClick={() => addBet('straight', num)}
-                      className={`relative flex flex-col items-center justify-center rounded-lg border py-2 font-mono text-xs font-bold text-white transition ${
+                      className={`relative flex flex-col items-center justify-center rounded-sm border py-2 font-mono text-xs font-bold text-paper transition ${
                         color === 'green'
                           ? 'border-emerald-400/50 bg-emerald-700/85 hover:bg-emerald-600'
                           : color === 'red'
                             ? 'border-rose-400/40 bg-rose-800/80 hover:bg-rose-700'
                             : 'border-zinc-500/40 bg-zinc-900/90 hover:bg-zinc-800'
-                      } ${placed ? 'ring-2 ring-gold-300' : ''} disabled:opacity-40`}
+                      } ${placed ? 'ring-2 ring-vermilion' : ''} disabled:opacity-40`}
                     >
                       <span>{num}</span>
                       {placed && (
-                        <span className="mt-0.5 text-[9px] font-extrabold text-gold-300">
+                        <span className="mt-0.5 text-[9px] font-extrabold text-ink">
                           {placed.amount}
                         </span>
                       )}
@@ -348,23 +357,23 @@ export const RouletteGame: React.FC = () => {
           )}
 
           {/* Bet slip & Spin CTA */}
-          <div className="rounded-xl border border-gold-500/20 bg-felt-950/75 p-3.5 space-y-3">
+          <div className="rounded-sm border border-ink/20 bg-paper/75 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 {bets.length === 0 ? (
-                  <span className="text-[#8e8677]">위 베팅판을 탭해 칩을 올려놓으세요.</span>
+                  <span className="text-ink">베팅할 칸을 선택하세요.</span>
                 ) : (
                   bets.map((b, i) => (
                     <span
                       key={`${b.kind}-${b.value ?? i}`}
-                      className="rounded-full border border-gold-500/30 bg-felt-800 px-2.5 py-0.5 font-mono text-[11px] text-gold-200"
+                      className="rounded-full border border-ink/30 bg-paper px-2.5 py-0.5 font-mono text-[11px] text-ink"
                     >
                       {formatRouletteBetLabel(b)}: {b.amount.toLocaleString()}
                     </span>
                   ))
                 )}
               </div>
-              <span className="font-mono text-sm font-bold text-gold-300 tabular-nums">
+              <span className="font-mono text-sm font-bold text-ink tabular-nums">
                 합계 {totalBetAmount.toLocaleString()} /{' '}
                 {Math.min(balance, tableLimit).toLocaleString()}
               </span>
@@ -375,7 +384,7 @@ export const RouletteGame: React.FC = () => {
                 type="button"
                 disabled={spinning || bets.length === 0}
                 onClick={clearBets}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/25 bg-felt-800/80 px-3.5 py-3 text-xs font-semibold text-[#d9d1c2] hover:bg-felt-700 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-ink/25 bg-paper/80 px-3.5 py-3 text-xs font-semibold text-ink hover:bg-paper disabled:opacity-40"
               >
                 <Trash2 className="h-4 w-4" />
                 초기화
@@ -386,7 +395,7 @@ export const RouletteGame: React.FC = () => {
                   spinning || bets.length === 0 || !currentPlayer || currentPlayer.isBankrupt
                 }
                 onClick={handleSpin}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 px-5 py-3 text-sm font-extrabold text-felt-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-sm press px-5 py-3 text-sm font-extrabold text-paper  transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {spinning ? (
                   <>
@@ -394,7 +403,7 @@ export const RouletteGame: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4" />
                     스핀 시작 ({totalBetAmount.toLocaleString()} 칩)
                   </>
                 )}

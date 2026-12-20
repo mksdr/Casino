@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flame, Radio, Sparkles, TrendingUp, Users } from 'lucide-react';
+import { Flame, Radio, ArrowRight, TrendingUp, Users } from 'lucide-react';
 import { GroupBet, GroupRound, Player, RouletteVariant } from '../adapters/types';
 import { ChipSelector } from './ChipSelector';
 import { DieFace } from './DieFace';
@@ -33,14 +33,14 @@ interface GroupRoundPanelProps {
 }
 
 const ROULETTE_QUICK_CHOICES: Array<{ kind: RouletteBetKind; label: string; odds: string; cls: string }> = [
-  { kind: 'red', label: '빨강 RED', odds: '1:1', cls: 'bg-rose-800/85 border-rose-400/40' },
-  { kind: 'black', label: '검정 BLACK', odds: '1:1', cls: 'bg-zinc-900/90 border-zinc-500/40' },
-  { kind: 'even', label: '짝수', odds: '1:1', cls: 'bg-felt-800 border-gold-500/30' },
-  { kind: 'odd', label: '홀수', odds: '1:1', cls: 'bg-felt-800 border-gold-500/30' },
-  { kind: 'dozen1', label: '1~12', odds: '2:1', cls: 'bg-felt-800 border-gold-500/30' },
-  { kind: 'dozen2', label: '13~24', odds: '2:1', cls: 'bg-felt-800 border-gold-500/30' },
-  { kind: 'dozen3', label: '25~36', odds: '2:1', cls: 'bg-felt-800 border-gold-500/30' },
-  { kind: 'straight', label: '초록 0', odds: '35:1', cls: 'bg-emerald-700/85 border-emerald-400/40' },
+  { kind: 'red', label: '빨강 RED', odds: '1:1', cls: 'solid-bet bg-vermilion' },
+  { kind: 'black', label: '검정 BLACK', odds: '1:1', cls: 'solid-bet bg-ink' },
+  { kind: 'even', label: '짝수', odds: '1:1', cls: 'bg-paper border-ink/30' },
+  { kind: 'odd', label: '홀수', odds: '1:1', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen1', label: '1~12', odds: '2:1', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen2', label: '13~24', odds: '2:1', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen3', label: '25~36', odds: '2:1', cls: 'bg-paper border-ink/30' },
+  { kind: 'straight', label: '초록 0', odds: '35:1', cls: 'solid-bet bg-jade' },
 ];
 
 const SICBO_QUICK_CHOICES: Array<{ kind: SicBoBetKind; label: string; odds: string }> = [
@@ -102,11 +102,11 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
 
   const statusBadge =
     round.status === 'betting'
-      ? { label: '베팅 접수 중', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' }
+      ? { label: '베팅 접수 중', cls: 'bg-emerald-500/20 text-jade border-emerald-400/40' }
       : round.status === 'locked'
-        ? { label: '베팅 마감 · 추첨 대기', cls: 'bg-amber-500/20 text-amber-300 border-amber-400/40' }
+        ? { label: '베팅 마감 · 추첨 대기', cls: 'bg-amber-500/20 text-vermilion border-amber-400/40' }
         : round.status === 'revealing'
-          ? { label: 'LIVE 진행 중!', cls: 'bg-gold-500/25 text-gold-200 border-gold-400/50' }
+          ? { label: 'LIVE 진행 중!', cls: 'bg-vermilion/25 text-ink border-ink/50' }
           : { label: '정산 완료', cls: 'bg-zinc-700/40 text-zinc-200 border-zinc-500/40' };
 
   const handleSubmit = async () => {
@@ -166,28 +166,28 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   const myCrashBet = round.gameType === 'crash' ? myBets[0] ?? null : null;
 
   return (
-    <div className="gold-card gold-glow rounded-2xl border-gold-400/50 p-4 sm:p-5 space-y-4">
+    <div className="print-panel rounded-sm border-ink/50 p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-gold-500/20 text-gold-300 animate-pulse-gold">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-vermilion/20 text-ink ">
             <Radio className="h-4 w-4" />
           </span>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-extrabold text-gold-200">
+              <h3 className="text-sm font-extrabold text-ink">
                 단체 동시 베팅 라운드 · {GAME_META[round.gameType].name}
               </h3>
               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge.cls}`}>
                 {statusBadge.label}
               </span>
             </div>
-            <p className="text-[11px] text-[#bdb5a5]">
+            <p className="text-[11px] text-ink">
               호스트 진행 공용 라운드 · 전광판(`/display`)과 동시에 진행됩니다.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-full border border-gold-500/25 bg-felt-950/70 px-3 py-1 text-xs text-gold-200">
+        <div className="flex items-center gap-1.5 rounded-full border border-ink/25 bg-paper/70 px-3 py-1 text-xs text-ink">
           <Users className="h-3.5 w-3.5" />
           <span className="font-mono font-bold">{bets.length}건 베팅</span>
         </div>
@@ -229,29 +229,29 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                             value: opt.kind === 'straight' ? '0' : undefined,
                           })
                         }
-                        className={`rounded-xl border px-2.5 py-2.5 text-center transition ${opt.cls} ${
-                          isSelected ? 'ring-2 ring-gold-300' : 'opacity-80 hover:opacity-100'
+                        className={`rounded-sm border px-2.5 py-2.5 text-center transition ${opt.cls} ${
+                          isSelected ? 'ring-2 ring-ink ring-offset-2' : 'opacity-80 hover:opacity-100'
                         }`}
                       >
-                        <div className="text-xs font-bold text-white">{opt.label}</div>
-                        <div className="font-mono text-[10px] text-gold-300">{opt.odds}</div>
+                        <div className="text-xs font-bold text-ink">{opt.label}</div>
+                        <div className="font-mono text-[10px] text-ink">{opt.odds}</div>
                       </button>
                     );
                   })}
                 </div>
-                {error && <p className="text-xs text-rose-300">{error}</p>}
+                {error && <p className="text-xs text-vermilion">{error}</p>}
                 <button
                   type="button"
                   disabled={submitting || remainingLimit <= 0}
                   onClick={handleSubmit}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3 text-sm font-extrabold text-paper"
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                   {Math.min(wager, remainingLimit).toLocaleString()}칩 단체 베팅 접수
                 </button>
               </>
             ) : (
-              <div className="rounded-xl border border-gold-500/20 bg-felt-950/70 p-4 text-center text-xs text-[#cfc6b6]">
+              <div className="rounded-sm border border-ink/20 bg-paper/70 p-4 text-center text-xs text-ink">
                 {round.status === 'locked' && '베팅이 마감되었습니다. 곧 휠이 회전합니다!'}
                 {round.status === 'revealing' && '휠 회전 중! 대형 전광판을 주목하세요!'}
               </div>
@@ -265,8 +265,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
         <div className="space-y-4">
           {baccaratResult && baccaratResult.playerCards && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-sky-400/30 bg-felt-950/70 p-3 text-center space-y-2">
-                <p className="font-mono text-xs font-bold text-sky-300">
+              <div className="rounded-sm border border-sky-400/30 bg-paper/70 p-3 text-center space-y-2">
+                <p className="font-mono text-xs font-bold text-navy">
                   PLAYER · {baccaratResult.playerScore}
                 </p>
                 <div className="flex justify-center gap-1.5">
@@ -275,8 +275,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                   ))}
                 </div>
               </div>
-              <div className="rounded-xl border border-rose-400/30 bg-felt-950/70 p-3 text-center space-y-2">
-                <p className="font-mono text-xs font-bold text-rose-300">
+              <div className="rounded-sm border border-rose-400/30 bg-paper/70 p-3 text-center space-y-2">
+                <p className="font-mono text-xs font-bold text-vermilion">
                   BANKER · {baccaratResult.bankerScore}
                 </p>
                 <div className="flex justify-center gap-1.5">
@@ -303,28 +303,28 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                     key={t}
                     type="button"
                     onClick={() => setSelectedBaccarat(t)}
-                    className={`rounded-xl border py-3 text-xs font-bold transition ${
+                    className={`rounded-sm border py-3 text-xs font-bold transition ${
                       selectedBaccarat === t
-                        ? 'border-gold-300 bg-gold-500/20 text-gold-200 ring-2 ring-gold-300'
-                        : 'border-gold-500/25 bg-felt-900 text-white'
+                        ? 'border-ink bg-vermilion/20 text-ink ring-2 ring-vermilion'
+                        : 'border-ink/25 bg-paper text-ink'
                     }`}
                   >
                     {formatBaccaratTarget(t)}
                   </button>
                 ))}
               </div>
-              {error && <p className="text-xs text-rose-300">{error}</p>}
+              {error && <p className="text-xs text-vermilion">{error}</p>}
               <button
                 type="button"
                 disabled={submitting || remainingLimit <= 0}
                 onClick={handleSubmit}
-                className="w-full rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950"
+                className="w-full rounded-sm press py-3 text-sm font-extrabold text-paper"
               >
                 {Math.min(wager, remainingLimit).toLocaleString()}칩 베팅 접수
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border border-gold-500/20 bg-felt-950/70 p-3 text-center text-xs text-[#cfc6b6]">
+            <div className="rounded-sm border border-ink/20 bg-paper/70 p-3 text-center text-xs text-ink">
               {round.status === 'locked' && '베팅 마감! 호스트가 곧 카드를 오픈합니다.'}
               {round.status === 'revealing' && '카드가 공개되었습니다! 곧 정산됩니다.'}
             </div>
@@ -335,15 +335,15 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
       {/* CRASH GROUP */}
       {round.gameType === 'crash' && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-gold-400/30 bg-felt-950/90 p-5 text-center space-y-2">
-            <p className="text-xs text-[#b5ad9c]">단체전 실시간 배율</p>
+          <div className="rounded-sm border border-ink/30 bg-paper/90 p-5 text-center space-y-2">
+            <p className="text-xs text-ink">단체전 실시간 배율</p>
             <p
               className={`font-mono text-5xl font-extrabold tabular-nums ${
                 round.status === 'revealing'
-                  ? 'text-gold-200'
+                  ? 'text-ink'
                   : round.status === 'settled'
-                    ? 'text-rose-400'
-                    : 'text-[#9e9686]'
+                    ? 'text-vermilion'
+                    : 'text-ink'
               }`}
             >
               {liveCrashMult.toFixed(2)}x
@@ -353,19 +353,19 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                 type="button"
                 disabled={cashingOut}
                 onClick={handleGroupCashout}
-                className="mt-2 w-full max-w-sm animate-pulse-gold inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-500 py-4 text-base font-extrabold text-felt-950 shadow-xl"
+                className="mt-2 w-full max-w-sm  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper "
               >
                 <TrendingUp className="h-5 w-5" />
                 지금 캐시아웃! ({Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩)
               </button>
             )}
             {myCrashBet && myCrashBet.cashoutMultiplier && (
-              <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 font-mono text-xs font-bold text-emerald-300">
+              <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 font-mono text-xs font-bold text-jade">
                 ✓ {myCrashBet.cashoutMultiplier.toFixed(2)}x 캐시아웃 완료!
               </p>
             )}
             {round.status === 'settled' && (
-              <p className="inline-flex items-center gap-1 text-xs font-bold text-rose-300">
+              <p className="inline-flex items-center gap-1 text-xs font-bold text-vermilion">
                 <Flame className="h-4 w-4" />
                 {Number(round.result?.crashPoint ?? 1).toFixed(2)}x에서 크래시!
               </p>
@@ -381,12 +381,12 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                 disabled={submitting || remainingLimit <= 0}
                 label="단체전 크래시 참가 베팅"
               />
-              {error && <p className="text-xs text-rose-300">{error}</p>}
+              {error && <p className="text-xs text-vermilion">{error}</p>}
               <button
                 type="button"
                 disabled={submitting || remainingLimit <= 0}
                 onClick={handleSubmit}
-                className="w-full rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950"
+                className="w-full rounded-sm press py-3 text-sm font-extrabold text-paper"
               >
                 {Math.min(wager, remainingLimit).toLocaleString()}칩 크래시 탑승
               </button>
@@ -399,13 +399,13 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
       {round.gameType === 'sicbo' && (
         <div className="space-y-4">
           {sicBoResult && sicBoResult.dice && (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-gold-400/25 bg-felt-950/75 p-4">
+            <div className="flex flex-col items-center gap-2 rounded-sm border border-ink/25 bg-paper/75 p-4">
               <div className="flex gap-3">
                 {sicBoResult.dice.map((d, i) => (
                   <DieFace key={i} value={d} rolling={round.status === 'revealing'} size={56} />
                 ))}
               </div>
-              <p className="font-mono text-sm font-bold text-gold-300">
+              <p className="font-mono text-sm font-bold text-ink">
                 합계 {sicBoResult.sum} {sicBoResult.isTriple ? '(TRIPLE!)' : ''}
               </p>
             </div>
@@ -426,29 +426,29 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                     key={opt.kind}
                     type="button"
                     onClick={() => setSelectedSicBo(opt.kind)}
-                    className={`rounded-xl border px-2.5 py-2.5 text-center text-xs font-bold transition ${
+                    className={`rounded-sm border px-2.5 py-2.5 text-center text-xs font-bold transition ${
                       selectedSicBo === opt.kind
-                        ? 'border-gold-300 bg-gold-500/20 text-gold-200 ring-2 ring-gold-300'
-                        : 'border-gold-500/25 bg-felt-900 text-white'
+                        ? 'border-ink bg-vermilion/20 text-ink ring-2 ring-vermilion'
+                        : 'border-ink/25 bg-paper text-ink'
                     }`}
                   >
                     <div>{opt.label}</div>
-                    <div className="font-mono text-[10px] text-gold-300">{opt.odds}</div>
+                    <div className="font-mono text-[10px] text-ink">{opt.odds}</div>
                   </button>
                 ))}
               </div>
-              {error && <p className="text-xs text-rose-300">{error}</p>}
+              {error && <p className="text-xs text-vermilion">{error}</p>}
               <button
                 type="button"
                 disabled={submitting || remainingLimit <= 0}
                 onClick={handleSubmit}
-                className="w-full rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950"
+                className="w-full rounded-sm press py-3 text-sm font-extrabold text-paper"
               >
                 {Math.min(wager, remainingLimit).toLocaleString()}칩 베팅 접수
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border border-gold-500/20 bg-felt-950/70 p-3 text-center text-xs text-[#cfc6b6]">
+            <div className="rounded-sm border border-ink/20 bg-paper/70 p-3 text-center text-xs text-ink">
               {round.status === 'locked' && '베팅 마감! 곧 주사위를 굴립니다.'}
               {round.status === 'revealing' && '주사위 굴리는 중! 전광판을 주목하세요!'}
             </div>
@@ -458,13 +458,13 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
 
       {/* Player's placed bets summary */}
       {myBets.length > 0 && (
-        <div className="rounded-xl border border-emerald-400/25 bg-emerald-950/30 p-3 space-y-1">
-          <p className="text-[11px] font-bold text-emerald-300">내 단체전 베팅 내역</p>
+        <div className="rounded-sm border border-emerald-400/25 bg-jade/10 p-3 space-y-1">
+          <p className="text-[11px] font-bold text-jade">내 단체전 베팅 내역</p>
           <div className="flex flex-wrap gap-1.5">
             {myBets.map((b) => (
               <span
                 key={b.id}
-                className="rounded-full border border-emerald-400/30 bg-felt-900 px-2.5 py-0.5 font-mono text-[11px] text-emerald-100"
+                className="rounded-full border border-emerald-400/30 bg-paper px-2.5 py-0.5 font-mono text-[11px] text-jade"
               >
                 {String(b.betPayload.label ?? b.betPayload.kind ?? '참가')} · {b.wager.toLocaleString()}칩
                 {b.cashoutMultiplier ? ` (${b.cashoutMultiplier.toFixed(2)}x 탈출)` : ''}

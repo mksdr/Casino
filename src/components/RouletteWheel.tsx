@@ -21,7 +21,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
   const spinCounterRef = useRef(0);
 
   useEffect(() => {
-    if (!targetPocket) return;
+    if (!spinning || !targetPocket) return;
     const idx = wheel.indexOf(targetPocket);
     if (idx < 0) return;
 
@@ -61,31 +61,25 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
 
   return (
     <div
-      className="relative mx-auto flex items-center justify-center select-none"
+      className="wheel relative mx-auto flex items-center justify-center select-none"
       style={{ width: size, height: size }}
     >
       {/* Top pointer */}
       <div className="absolute -top-2 left-1/2 z-20 -translate-x-1/2">
-        <div className="h-0 w-0 border-l-[10px] border-r-[10px] border-t-[18px] border-l-transparent border-r-transparent border-t-gold-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]" />
+        <div className="h-0 w-0 border-l-[10px] border-r-[10px] border-t-[18px] border-l-transparent border-r-transparent border-t-ink " />
       </div>
 
-      {/* Outer mahogany rim */}
-      <svg viewBox="0 0 256 256" className="h-full w-full drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]">
-        <defs>
-          <radialGradient id="mahoganyRim" cx="50%" cy="50%" r="50%">
-            <stop offset="82%" stopColor="#3a1b12" />
-            <stop offset="94%" stopColor="#5e2d1d" />
-            <stop offset="100%" stopColor="#1e0d08" />
-          </radialGradient>
-          <radialGradient id="goldHub" cx="35%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#fff4cf" />
-            <stop offset="55%" stopColor="#d4af37" />
-            <stop offset="100%" stopColor="#7a5b12" />
-          </radialGradient>
-        </defs>
-
-        <circle cx={cx} cy={cy} r="126" fill="url(#mahoganyRim)" stroke="#d4af37" strokeWidth="2.5" />
-
+      <svg viewBox="0 0 256 256" className="h-full w-full">
+        <circle cx={cx} cy={cy} r="126" fill="var(--paper)" stroke="var(--ink)" strokeWidth="2" />
+        <circle
+          cx={cx}
+          cy={cy}
+          r="122"
+          fill="none"
+          stroke="var(--ink)"
+          strokeDasharray="1 3"
+          strokeWidth="3"
+        />
         {/* Rotating pocket wheel */}
         <g
           style={{
@@ -98,8 +92,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
         >
           {wheel.map((pocket, idx) => {
             const color = getPocketColor(pocket);
-            const fill =
-              color === 'green' ? '#0f8a4b' : color === 'red' ? '#b91c1c' : '#14181a';
+            const fill = color === 'green' ? '#276653' : color === 'red' ? '#c23824' : 'var(--ink)';
             const midAngle = idx * sliceAngle + sliceAngle / 2 - 90;
             const textR = 99;
             const tx = cx + textR * Math.cos((midAngle * Math.PI) / 180);
@@ -107,12 +100,12 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
 
             return (
               <g key={`${pocket}-${idx}`}>
-                <path d={describeArc(idx)} fill={fill} stroke="#d4af37" strokeWidth="0.7" />
+                <path d={describeArc(idx)} fill={fill} stroke="var(--paper)" strokeWidth="0.7" />
                 <text
                   x={tx}
                   y={ty}
                   fill="#fdf8ee"
-                  fontSize={wheel.length > 37 ? '6.6' : '7'}
+                  fontSize={9}
                   fontWeight="700"
                   fontFamily="JetBrains Mono, monospace"
                   textAnchor="middle"
@@ -125,24 +118,19 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
             );
           })}
 
-          {/* Inner decorative spokes */}
-          <circle cx={cx} cy={cy} r={rInner} fill="#0c291d" stroke="#d4af37" strokeWidth="2" />
-          {[0, 45, 90, 135].map((deg) => (
-            <line
-              key={deg}
-              x1={cx - 48}
-              y1={cy}
-              x2={cx + 48}
-              y2={cy}
-              stroke="rgba(212,175,55,0.45)"
-              strokeWidth="1.5"
-              transform={`rotate(${deg}, ${cx}, ${cy})`}
+          <circle cx={cx} cy={cy} r={rInner} fill="var(--paper)" stroke="var(--ink)" />
+          {Array.from({ length: 36 }, (_, i) => (
+            <path
+              key={i}
+              d="M128 55 L140 86 L128 96 L116 86 Z"
+              fill="none"
+              stroke="var(--red)"
+              strokeWidth=".65"
+              transform={`rotate(${i * 10} 128 128)`}
             />
           ))}
         </g>
-
-        {/* Center hub showing outcome */}
-        <circle cx={cx} cy={cy} r="36" fill="#071912" stroke="url(#goldHub)" strokeWidth="4" />
+        <circle cx={cx} cy={cy} r="36" fill="var(--paper)" stroke="var(--ink)" strokeWidth="2" />
         {targetPocket && !spinning ? (
           <>
             <circle
@@ -150,11 +138,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
               cy={cy}
               r="28"
               fill={
-                resultColor === 'green'
-                  ? '#0f8a4b'
-                  : resultColor === 'red'
-                    ? '#b91c1c'
-                    : '#181c20'
+                resultColor === 'green' ? '#276653' : resultColor === 'red' ? '#c23824' : '#181c20'
               }
             />
             <text
@@ -174,14 +158,14 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
           <text
             x={cx}
             y={cy + 1}
-            fill="#f2d583"
-            fontSize="10"
+            fill="var(--ink)"
+            fontSize="16"
             fontWeight="700"
-            fontFamily="Cinzel, serif"
+            fontFamily="Georgia, serif"
             textAnchor="middle"
             dominantBaseline="central"
           >
-            {spinning ? 'SPIN' : variant === 'american' ? '0 / 00' : '0'}
+            {spinning ? 'SPIN' : 'GF'}
           </text>
         )}
       </svg>

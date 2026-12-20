@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Coins,
-  Crown,
+  Spade,
   Lock,
   Play,
   Radio,
@@ -71,24 +71,24 @@ export const HostPage: React.FC = () => {
 
   if (!verifiedPin) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className="host flex min-h-screen flex-col">
         <div className="flex flex-1 items-center justify-center p-4">
           <form
             onSubmit={handleLogin}
-            className="gold-card gold-glow w-full max-w-sm rounded-2xl p-6 space-y-5"
+            className="print-panel w-full max-w-sm rounded-sm p-6 space-y-5"
           >
             <div className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-gold-400/40 bg-gold-500/15 text-gold-300">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-ink/40 bg-vermilion/15 text-ink">
                 <Lock className="h-6 w-6" />
               </div>
-              <h1 className="font-display text-xl font-bold text-gold-200">HOST CONTROL</h1>
-              <p className="text-xs text-[#b5ad9c]">
+              <h1 className="font-display text-xl font-bold text-ink">HOST CONTROL</h1>
+              <p className="text-xs text-ink">
                 단체전 진행, 파산 참가자 칩 지급, 테이블 규칙 변경은 호스트 PIN이 필요합니다.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-gold-200">호스트 PIN</label>
+              <label className="block text-xs font-semibold text-ink">호스트 PIN</label>
               <input
                 type="password"
                 inputMode="numeric"
@@ -97,24 +97,24 @@ export const HostPage: React.FC = () => {
                 placeholder={
                   backend.mode === 'local' ? `기본 PIN: ${DEFAULT_LOCAL_HOST_PIN}` : '호스트 PIN'
                 }
-                className="w-full rounded-xl border border-gold-500/30 bg-felt-950 px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-white outline-none focus:border-gold-400"
+                className="w-full rounded-sm border border-ink/30 bg-paper px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-ink outline-none focus:border-ink"
                 autoFocus
               />
-              {authError && <p className="text-xs text-rose-300 text-center">{authError}</p>}
+              {authError && <p className="text-xs text-vermilion text-center">{authError}</p>}
             </div>
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950 hover:brightness-110"
+              className="w-full rounded-sm press py-3 text-sm font-extrabold text-paper hover:brightness-110"
             >
               호스트 패널 잠금 해제
             </button>
 
-            <div className="flex justify-center gap-4 text-xs text-[#a79e8d]">
-              <Link to="/" className="hover:text-gold-300">
+            <div className="flex justify-center gap-4 text-xs text-ink">
+              <Link to="/" className="hover:text-ink">
                 ← 플레이어 화면
               </Link>
-              <Link to="/display" className="hover:text-gold-300">
+              <Link to="/display" className="hover:text-ink">
                 전광판 보기 →
               </Link>
             </div>
@@ -268,16 +268,16 @@ export const HostPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-gold-500/20 bg-felt-950/90 px-5 py-3.5">
+    <div className="host flex min-h-screen flex-col">
+      <header className="border-b border-ink/20 bg-paper/90 px-5 py-3.5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Shield className="h-6 w-6 text-gold-400" />
+            <Shield className="h-6 w-6 text-ink" />
             <div>
-              <h1 className="font-display text-lg font-extrabold text-gold-200">
+              <h1 className="font-display text-lg font-extrabold text-ink">
                 GRAND FELT · HOST CONSOLE
               </h1>
-              <p className="text-[11px] text-[#a79e8d]">
+              <p className="text-[11px] text-ink">
                 모드: {snapshot?.mode === 'supabase' ? 'Supabase 온라인' : '로컬 멀티탭'}
               </p>
             </div>
@@ -285,14 +285,14 @@ export const HostPage: React.FC = () => {
           <div className="flex items-center gap-2 text-xs">
             <Link
               to="/display"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gold-400/40 bg-gold-500/15 px-3 py-1.5 font-semibold text-gold-200 hover:bg-gold-500/25"
+              className="inline-flex items-center gap-1.5 rounded-sm border border-ink/40 bg-vermilion/15 px-3 py-1.5 font-semibold text-ink hover:bg-vermilion/25"
             >
               <Tv className="h-3.5 w-3.5" />
               전광판 열기
             </Link>
             <Link
               to="/"
-              className="rounded-lg border border-gold-500/25 bg-felt-900 px-3 py-1.5 font-semibold text-[#e6dfd1] hover:bg-felt-800"
+              className="rounded-sm border border-ink/25 bg-paper px-3 py-1.5 font-semibold text-ink hover:bg-paper"
             >
               플레이어 화면
             </Link>
@@ -302,23 +302,23 @@ export const HostPage: React.FC = () => {
 
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 space-y-6">
         {actionMsg && (
-          <div className="rounded-xl border border-gold-400/35 bg-gold-500/15 px-4 py-2.5 text-xs font-semibold text-gold-200">
+          <div className="rounded-sm border border-ink/35 bg-vermilion/15 px-4 py-2.5 text-xs font-semibold text-ink">
             {actionMsg}
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Group Round Controller */}
-          <section className="gold-card rounded-2xl p-5 lg:col-span-7 space-y-4">
+          <section className="print-panel rounded-sm p-5 lg:col-span-7 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Radio className="h-5 w-5 text-gold-300" />
-                <h2 className="text-base font-extrabold text-gold-200">
+                <Radio className="h-5 w-5 text-ink" />
+                <h2 className="text-base font-extrabold text-ink">
                   단체 동시 베팅 라운드 제어 (4종)
                 </h2>
               </div>
               {hasOpenGroup && activeGroup && (
-                <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
+                <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-jade">
                   진행 중: {GAME_META[activeGroup.gameType].name} ({activeGroup.status})
                 </span>
               )}
@@ -326,7 +326,7 @@ export const HostPage: React.FC = () => {
 
             {!hasOpenGroup ? (
               <div className="space-y-3">
-                <p className="text-xs text-[#bdb5a5]">
+                <p className="text-xs text-ink">
                   단체전을 열면 모든 참가자 기기(`/`)에 베팅 창이 나타나고, 대형
                   전광판(`/display`)에 라이브 무대가 열립니다.
                 </p>
@@ -343,13 +343,13 @@ export const HostPage: React.FC = () => {
                           });
                         })
                       }
-                      className="rounded-xl border border-gold-500/30 bg-felt-900/90 p-3.5 text-left transition hover:border-gold-400/60 hover:bg-felt-800 disabled:opacity-40"
+                      className="rounded-sm border border-ink/30 bg-paper/90 p-3.5 text-left transition hover:border-ink/60 hover:bg-paper disabled:opacity-40"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-white">{GAME_META[gId].name}</span>
-                        <Play className="h-4 w-4 text-gold-300" />
+                        <span className="text-sm font-bold text-ink">{GAME_META[gId].name}</span>
+                        <Play className="h-4 w-4 text-ink" />
                       </div>
-                      <p className="mt-1 text-[11px] text-[#a79e8d]">{GAME_META[gId].tagline}</p>
+                      <p className="mt-1 text-[11px] text-ink">{GAME_META[gId].tagline}</p>
                     </button>
                   ))}
                 </div>
@@ -357,12 +357,12 @@ export const HostPage: React.FC = () => {
             ) : (
               activeGroup && (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-gold-500/25 bg-felt-950/75 p-4 space-y-2">
+                  <div className="rounded-sm border border-ink/25 bg-paper/75 p-4 space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-gold-300">
+                      <span className="font-bold text-ink">
                         접수된 단체 베팅: {activeBets.length}건
                       </span>
-                      <span className="font-mono text-[#cfc6b6]">
+                      <span className="font-mono text-ink">
                         총 베팅 {activeBets.reduce((s, b) => s + b.wager, 0).toLocaleString()} 칩
                       </span>
                     </div>
@@ -370,7 +370,7 @@ export const HostPage: React.FC = () => {
                       {activeBets.map((b) => (
                         <span
                           key={b.id}
-                          className="rounded-full border border-gold-500/20 bg-felt-900 px-2.5 py-0.5 text-[11px] text-[#e5ded0]"
+                          className="rounded-full border border-ink/20 bg-paper px-2.5 py-0.5 text-[11px] text-ink"
                         >
                           {b.playerNickname}: {String(b.betPayload.label ?? '')} (
                           {b.wager.toLocaleString()})
@@ -390,7 +390,7 @@ export const HostPage: React.FC = () => {
                             await backend.hostLockGroupRound(verifiedPin, activeGroup.id);
                           })
                         }
-                        className="flex-1 rounded-xl border border-amber-400/40 bg-amber-500/20 px-4 py-3 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+                        className="flex-1 rounded-sm border border-amber-400/40 bg-amber-500/20 px-4 py-3 text-xs font-bold text-vermilion hover:bg-amber-500/30"
                       >
                         1. 베팅 마감 (Lock)
                       </button>
@@ -406,7 +406,7 @@ export const HostPage: React.FC = () => {
                             handleRevealAndSettle,
                           )
                         }
-                        className="flex-1 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 px-4 py-3 text-xs font-extrabold text-felt-950 hover:brightness-110"
+                        className="flex-1 rounded-sm press px-4 py-3 text-xs font-extrabold text-paper hover:brightness-110"
                       >
                         {activeGroup.gameType === 'crash'
                           ? '2. 크래시 로켓 발사!'
@@ -420,7 +420,7 @@ export const HostPage: React.FC = () => {
                         <button
                           type="button"
                           disabled={busy}
-                          className="rounded-xl bg-gold-400 px-4 py-3 text-xs font-bold text-felt-950"
+                          className="rounded-sm bg-vermilion px-4 py-3 text-xs font-bold text-paper"
                           onClick={() =>
                             runHostAction('공개 결과로 정산 재시도', handleRevealAndSettle)
                           }
@@ -436,7 +436,7 @@ export const HostPage: React.FC = () => {
                           await backend.hostCancelGroupRound(verifiedPin, activeGroup.id);
                         });
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-950/40 px-3.5 py-3 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
+                      className="inline-flex items-center gap-1 rounded-sm border border-rose-500/35 bg-vermilion/10 px-3.5 py-3 text-xs font-semibold text-vermilion hover:bg-vermilion/10"
                     >
                       <XCircle className="h-4 w-4" />
                       취소(환불)
@@ -448,10 +448,10 @@ export const HostPage: React.FC = () => {
           </section>
 
           {/* Config & Math Experiment Toggles */}
-          <section className="gold-card rounded-2xl p-5 lg:col-span-5 space-y-4">
+          <section className="print-panel rounded-sm p-5 lg:col-span-5 space-y-4">
             <div className="flex items-center gap-2">
-              <Sliders className="h-5 w-5 text-gold-300" />
-              <h2 className="text-base font-extrabold text-gold-200">
+              <Sliders className="h-5 w-5 text-ink" />
+              <h2 className="text-base font-extrabold text-ink">
                 수학 실험 규칙 &amp; 세션 설정
               </h2>
             </div>
@@ -459,7 +459,7 @@ export const HostPage: React.FC = () => {
             {snapshot && (
               <div className="space-y-4 text-xs">
                 <div className="space-y-1.5">
-                  <p className="font-semibold text-[#dcd4c4]">기본 룰렛 규칙 (하우스 엣지 비교)</p>
+                  <p className="font-semibold text-ink">기본 룰렛 규칙 (하우스 엣지 비교)</p>
                   <div className="grid grid-cols-2 gap-2">
                     {(['european', 'american'] as RouletteVariant[]).map((v) => (
                       <button
@@ -474,10 +474,10 @@ export const HostPage: React.FC = () => {
                             },
                           )
                         }
-                        className={`rounded-xl border px-3 py-2.5 font-semibold transition ${
+                        className={`rounded-sm border px-3 py-2.5 font-semibold transition ${
                           snapshot.config.rouletteVariant === v
-                            ? 'border-gold-400 bg-gold-500/20 text-gold-200'
-                            : 'border-gold-500/20 bg-felt-950/60 text-[#a79e8d] hover:text-white'
+                            ? 'border-ink bg-vermilion/20 text-ink'
+                            : 'border-ink/20 bg-paper/60 text-ink hover:text-vermilion'
                         }`}
                       >
                         {v === 'european' ? '유럽식 (0 · 2.70%)' : '미국식 (00 · 5.26%)'}
@@ -487,9 +487,9 @@ export const HostPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="font-semibold text-[#dcd4c4]">
+                  <p className="font-semibold text-ink">
                     테이블 최대 베팅 한도 (마틴게일 실험용) · 현재{' '}
-                    <span className="font-mono text-gold-300">
+                    <span className="font-mono text-ink">
                       {snapshot.config.tableLimit.toLocaleString()}칩
                     </span>
                   </p>
@@ -507,10 +507,10 @@ export const HostPage: React.FC = () => {
                             },
                           )
                         }
-                        className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+                        className={`rounded-sm border px-2.5 py-1.5 font-mono text-xs ${
                           snapshot.config.tableLimit === limit
-                            ? 'border-gold-400 bg-gold-500/20 font-bold text-gold-200'
-                            : 'border-gold-500/20 bg-felt-950/60 text-[#b7af9e]'
+                            ? 'border-ink bg-vermilion/20 font-bold text-ink'
+                            : 'border-ink/20 bg-paper/60 text-ink'
                         }`}
                       >
                         {limit.toLocaleString()}
@@ -519,7 +519,7 @@ export const HostPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-gold-500/15">
+                <div className="pt-2 border-t border-ink/15">
                   <button
                     type="button"
                     disabled={busy}
@@ -535,7 +535,7 @@ export const HostPage: React.FC = () => {
                         await backend.hostResetSession(verifiedPin);
                       });
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-900/45"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-sm border border-rose-500/35 bg-vermilion/10 px-4 py-2.5 text-xs font-bold text-vermilion hover:bg-vermilion/10"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />새 회차 세션 시작 (랭킹·통계 리셋)
                   </button>
@@ -546,48 +546,48 @@ export const HostPage: React.FC = () => {
         </div>
 
         {/* Player Management & Bankruptcy Revival */}
-        <section className="gold-card rounded-2xl p-5 space-y-4">
+        <section className="print-panel rounded-sm p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Settings className="h-5 w-5 text-gold-300" />
-              <h2 className="text-base font-extrabold text-gold-200">
+              <Settings className="h-5 w-5 text-ink" />
+              <h2 className="text-base font-extrabold text-ink">
                 참가자 관리 &amp; 파산 부활(칩 지급)
               </h2>
             </div>
-            <span className="text-xs text-[#a79e8d]">
+            <span className="text-xs text-ink">
               총 {snapshot?.players.length ?? 0}명 (지급분은 순수익 기준 원금에 합산됨)
             </span>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
             {(snapshot?.players ?? []).length === 0 ? (
-              <p className="text-xs text-[#9c9484]">현재 세션에 입장한 참가자가 없습니다.</p>
+              <p className="text-xs text-ink">현재 세션에 입장한 참가자가 없습니다.</p>
             ) : (
               snapshot!.players.map((p) => {
                 const net = p.totalWon - p.totalWagered;
                 return (
                   <div
                     key={p.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-sm border p-3.5 ${
                       p.isBankrupt
-                        ? 'border-rose-400/50 bg-rose-950/30'
-                        : 'border-gold-500/20 bg-felt-950/70'
+                        ? 'border-rose-400/50 bg-vermilion/10'
+                        : 'border-ink/20 bg-paper/70'
                     }`}
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <Crown className="h-4 w-4 text-gold-400" />
-                        <span className="text-sm font-bold text-white">{p.nickname}</span>
+                        <Spade className="h-4 w-4 text-ink" />
+                        <span className="text-sm font-bold text-ink">{p.nickname}</span>
                         {p.isBankrupt && (
-                          <span className="rounded bg-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                          <span className="rounded bg-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-vermilion">
                             파산 (부활 대기)
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 font-mono text-xs text-[#b5ad9c]">
-                        보유 <strong className="text-gold-300">{p.balance.toLocaleString()}</strong>{' '}
+                      <p className="mt-1 font-mono text-xs text-ink">
+                        보유 <strong className="text-ink">{p.balance.toLocaleString()}</strong>{' '}
                         · 순수익{' '}
-                        <span className={net >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                        <span className={net >= 0 ? 'text-jade' : 'text-vermilion'}>
                           {net >= 0 ? `+${net.toLocaleString()}` : net.toLocaleString()}
                         </span>{' '}
                         · {p.roundsPlayed}판
@@ -603,7 +603,7 @@ export const HostPage: React.FC = () => {
                             await backend.hostGrantChips(verifiedPin, p.id, 5000);
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-gold-400/40 bg-gold-500/15 px-2.5 py-1.5 font-mono text-xs font-bold text-gold-200 hover:bg-gold-500/25"
+                        className="inline-flex items-center gap-1 rounded-sm border border-ink/40 bg-vermilion/15 px-2.5 py-1.5 font-mono text-xs font-bold text-ink hover:bg-vermilion/25"
                       >
                         <Coins className="h-3.5 w-3.5" />
                         +5K
@@ -616,7 +616,7 @@ export const HostPage: React.FC = () => {
                             await backend.hostGrantChips(verifiedPin, p.id, 10000);
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-200 hover:bg-emerald-500/30"
+                        className="inline-flex items-center gap-1 rounded-sm border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1.5 font-mono text-xs font-bold text-jade hover:bg-emerald-500/30"
                       >
                         <Coins className="h-3.5 w-3.5" />
                         +10K {p.isBankrupt ? '부활' : ''}

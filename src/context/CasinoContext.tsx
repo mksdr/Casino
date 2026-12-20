@@ -26,6 +26,8 @@ interface CasinoContextValue {
   dismissToast: (id: string) => void;
   enterAsPlayer: (nickname: string) => Promise<Player>;
   switchNewVisitor: () => void;
+  soloBusy: boolean;
+  setAnimating: (busy: boolean) => void;
   playSolo: (action: Action) => Promise<Settlement | null>;
   placeGroupBet: (
     input: Omit<PlaceGroupBetInput, 'playerId'>,
@@ -142,10 +144,17 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setPlayerId(null);
   }, []);
 
+  const [animating, setAnimating] = useState(false);
+  const [requests, setRequests] = useState(0);
   const playSolo = useCallback(
     async (action: Action) => {
       if (!currentPlayer) throw new Error('먼저 입장해 주세요.');
-      return backend.playSolo(currentPlayer, action);
+      setRequests((n) => n + 1);
+      try {
+        return await backend.playSolo(currentPlayer, action);
+      } finally {
+        setRequests((n) => n - 1);
+      }
     },
     [backend, currentPlayer],
   );
@@ -209,6 +218,8 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissToast,
     enterAsPlayer,
     switchNewVisitor,
+    soloBusy: animating || requests > 0 || !!currentPlayer?.solo,
+    setAnimating,
     playSolo,
     placeGroupBet,
     cashoutGroupCrash,
@@ -222,4 +233,13 @@ export function useCasino(): CasinoContextValue {
   const ctx = useContext(CasinoContext);
   if (!ctx) throw new Error('useCasino must be used inside CasinoProvider');
   return ctx;
+}
+
+/** Some one-step games settle before the local reveal animation finishes. */
+export function useRoundAnimation(active: boolean) {
+  const { setAnimating } = useCasino();
+  React.useLayoutEffect(() => {
+    setAnimating(active);
+    return () => setAnimating(false);
+  }, [active, setAnimating]);
 }

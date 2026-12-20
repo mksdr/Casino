@@ -4,7 +4,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { DieFace } from '../components/DieFace';
 import { MathInsightPanel } from '../components/MathInsightPanel';
-import { useCasino } from '../context/CasinoContext';
+import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import { detectMathToast } from '../engine/mathInsights';
 import {
   evaluateSicBoBets,
@@ -137,20 +137,22 @@ export const SicBoGame: React.FC = () => {
     }
   };
 
+  useRoundAnimation(rolling);
+
   return (
-    <div className="space-y-4">
+    <div className="game sicbo">
       <MathInsightPanel gameType="sicbo" />
 
       {/* Dice Stage */}
-      <div className="felt-table rounded-2xl p-5 flex flex-col items-center gap-4">
+      <div className="playfield rounded-sm p-5 flex flex-col items-center gap-4">
         <div className="flex w-full items-center justify-between">
           <div>
-            <h2 className="font-display text-lg font-bold text-gold-300">SIC BO · 다이사이</h2>
-            <p className="text-[11px] text-[#bdb5a5]">주사위 3개(216가지 경우의 수) 확률분포</p>
+            <h2 className="font-display text-lg font-bold text-ink">SIC BO · 다이사이</h2>
+            <p className="text-[11px] text-ink">주사위 3개(216가지 경우의 수) 확률분포</p>
           </div>
-          <div className="rounded-xl border border-gold-400/35 bg-felt-950/75 px-3.5 py-1.5 text-right">
-            <p className="text-[10px] text-[#a79e8d]">현재 합계</p>
-            <p className="font-mono text-lg font-extrabold text-gold-300">
+          <div className="rounded-sm border border-ink/35 bg-paper/75 px-3.5 py-1.5 text-right">
+            <p className="text-[10px] text-ink">현재 합계</p>
+            <p className="font-mono text-lg font-extrabold text-ink">
               {outcome.sum} {outcome.isTriple ? '· TRIPLE' : ''}
             </p>
           </div>
@@ -164,10 +166,10 @@ export const SicBoGame: React.FC = () => {
 
         {banner && (
           <div
-            className={`w-full rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+            className={`w-full rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
               banner.tone === 'win'
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
-                : 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
+                : 'border-rose-400/35 bg-rose-500/15 text-vermilion'
             }`}
           >
             {banner.text}
@@ -176,16 +178,16 @@ export const SicBoGame: React.FC = () => {
       </div>
 
       {/* Betting Board */}
-      <div className="gold-card rounded-2xl p-5 space-y-4">
+      <div className="print-panel rounded-sm p-5 space-y-4">
         <ChipSelector
           value={chipAmount}
           onChange={setChipAmount}
           maxAllowed={Math.min(balance, tableLimit)}
           disabled={rolling}
-          label="클릭당 추가할 칩 단위"
+          label="칩 선택"
         />
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="dice-options grid grid-cols-2 gap-2 sm:grid-cols-5">
           {MAIN_BETS.map((opt) => {
             const placed = bets.find((b) => b.kind === opt.kind);
             return (
@@ -194,15 +196,15 @@ export const SicBoGame: React.FC = () => {
                 type="button"
                 disabled={rolling || maxRemaining <= 0}
                 onClick={() => addBet(opt.kind)}
-                className={`rounded-xl border border-gold-500/25 bg-felt-800/75 p-3 text-left transition hover:bg-felt-700/80 ${
-                  placed ? 'ring-2 ring-gold-300' : ''
+                className={`rounded-sm border border-ink/25 bg-paper/75 p-3 text-left transition hover:bg-paper/80 ${
+                  placed ? 'ring-2 ring-vermilion' : ''
                 } disabled:opacity-45`}
               >
-                <p className="text-xs font-extrabold text-white">{opt.label}</p>
-                <p className="mt-0.5 text-[10px] text-[#bdb5a5]">{opt.desc}</p>
-                <p className="mt-1 font-mono text-[10px] font-bold text-gold-300">{opt.odds}</p>
+                <p className="text-xs font-extrabold text-ink">{opt.label}</p>
+                <p className="mt-0.5 text-[10px] text-ink">{opt.desc}</p>
+                <p className="mt-1 font-mono text-[10px] font-bold text-ink">{opt.odds}</p>
                 {placed && (
-                  <span className="mt-1 inline-block rounded-full bg-gold-400 px-2 py-0.5 font-mono text-[10px] font-extrabold text-felt-950">
+                  <span className="mt-1 inline-block rounded-full bg-vermilion px-2 py-0.5 font-mono text-[10px] font-extrabold text-paper">
                     {placed.amount.toLocaleString()}
                   </span>
                 )}
@@ -213,10 +215,10 @@ export const SicBoGame: React.FC = () => {
 
         {/* Sum Bell Curve Grid (4..17) */}
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-gold-200">
+          <p className="text-xs font-semibold text-ink">
             합계 베팅 (괄호: 216가지 중 경우의 수 — 중앙 10·11이 가장 흔합니다)
           </p>
-          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+          <div className="sums grid grid-cols-4 gap-1.5 sm:grid-cols-7">
             {Object.entries(SICBO_SUM_MULTIPLIERS).map(([sumStr, info]) => {
               const sum = Number(sumStr);
               const placed = bets.find((b) => b.kind === 'sum' && b.value === sum);
@@ -226,15 +228,15 @@ export const SicBoGame: React.FC = () => {
                   type="button"
                   disabled={rolling || maxRemaining <= 0}
                   onClick={() => addBet('sum', sum)}
-                  className={`rounded-lg border border-gold-500/25 bg-felt-950/75 p-2 text-center transition hover:border-gold-400/50 hover:bg-felt-800 ${
-                    placed ? 'ring-2 ring-gold-300' : ''
+                  className={`rounded-sm border border-ink/25 bg-paper/75 p-2 text-center transition hover:border-ink/50 hover:bg-paper ${
+                    placed ? 'ring-2 ring-vermilion' : ''
                   } disabled:opacity-40`}
                 >
-                  <p className="font-mono text-sm font-extrabold text-white">{sum}</p>
-                  <p className="font-mono text-[10px] text-gold-300">{info.odds}:1</p>
-                  <p className="font-mono text-[9px] text-[#9b9384]">({info.ways}/216)</p>
+                  <p className="font-mono text-sm font-extrabold text-ink">{sum}</p>
+                  <p className="font-mono text-[10px] text-ink">{info.odds}:1</p>
+                  <p className="font-mono text-[9px] text-ink">({info.ways}/216)</p>
                   {placed && (
-                    <span className="mt-0.5 inline-block rounded bg-gold-400 px-1.5 font-mono text-[9px] font-extrabold text-felt-950">
+                    <span className="mt-0.5 inline-block rounded bg-vermilion px-1.5 font-mono text-[9px] font-extrabold text-paper">
                       {placed.amount}
                     </span>
                   )}
@@ -246,7 +248,7 @@ export const SicBoGame: React.FC = () => {
 
         {/* Specific Triples */}
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-gold-200">
+          <p className="text-xs font-semibold text-ink">
             특정 트리플 (150:1 · 확률 1/216 · HE 30.09%)
           </p>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
@@ -258,13 +260,13 @@ export const SicBoGame: React.FC = () => {
                   type="button"
                   disabled={rolling || maxRemaining <= 0}
                   onClick={() => addBet('specific_triple', face)}
-                  className={`rounded-lg border border-rose-400/30 bg-rose-950/30 py-2 font-mono text-xs font-bold text-rose-100 hover:bg-rose-900/40 ${
-                    placed ? 'ring-2 ring-gold-300' : ''
+                  className={`rounded-sm border border-rose-400/30 bg-vermilion/10 py-2 font-mono text-xs font-bold text-vermilion hover:bg-vermilion/10 ${
+                    placed ? 'ring-2 ring-vermilion' : ''
                   } disabled:opacity-40`}
                 >
                   {face}-{face}-{face}
                   {placed && (
-                    <span className="ml-1 rounded bg-gold-400 px-1 text-[9px] text-felt-950">
+                    <span className="ml-1 rounded bg-vermilion px-1 text-[9px] text-paper">
                       {placed.amount}
                     </span>
                   )}
@@ -275,23 +277,23 @@ export const SicBoGame: React.FC = () => {
         </div>
 
         {/* Bet slip & Roll CTA */}
-        <div className="rounded-xl border border-gold-500/20 bg-felt-950/75 p-3.5 space-y-3">
+        <div className="rounded-sm border border-ink/20 bg-paper/75 p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap gap-1.5">
               {bets.length === 0 ? (
-                <span className="text-[#8e8677]">베팅 칸을 눌러 칩을 올려놓으세요.</span>
+                <span className="text-ink">베팅 칸을 눌러 칩을 올려놓으세요.</span>
               ) : (
                 bets.map((b, i) => (
                   <span
                     key={i}
-                    className="rounded-full border border-gold-500/30 bg-felt-800 px-2.5 py-0.5 font-mono text-[11px] text-gold-200"
+                    className="rounded-full border border-ink/30 bg-paper px-2.5 py-0.5 font-mono text-[11px] text-ink"
                   >
                     {formatSicBoBetLabel(b)}: {b.amount.toLocaleString()}
                   </span>
                 ))
               )}
             </div>
-            <span className="font-mono text-sm font-bold text-gold-300">
+            <span className="font-mono text-sm font-bold text-ink">
               합계 {totalBetAmount.toLocaleString()} /{' '}
               {Math.min(balance, tableLimit).toLocaleString()}
             </span>
@@ -302,7 +304,7 @@ export const SicBoGame: React.FC = () => {
               type="button"
               disabled={rolling || bets.length === 0}
               onClick={() => setBets([])}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/25 bg-felt-800 px-3.5 py-3 text-xs font-semibold text-[#d9d1c2] hover:bg-felt-700 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-sm border border-ink/25 bg-paper px-3.5 py-3 text-xs font-semibold text-ink hover:bg-paper disabled:opacity-40"
             >
               <Trash2 className="h-4 w-4" />
               초기화
@@ -311,7 +313,7 @@ export const SicBoGame: React.FC = () => {
               type="button"
               disabled={rolling || bets.length === 0 || !currentPlayer || currentPlayer.isBankrupt}
               onClick={handleRoll}
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-sm press py-3 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
               <Dices className="h-4 w-4" />
               {rolling

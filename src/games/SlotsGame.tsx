@@ -1,9 +1,10 @@
+import { ReelArt } from '../components/ReelArt';
 import React, { useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
-import { useCasino } from '../context/CasinoContext';
+import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import { detectMathToast } from '../engine/mathInsights';
 import {
   EXACT_SLOT_RTP,
@@ -125,27 +126,29 @@ export const SlotsGame: React.FC = () => {
     }
   };
 
+  useRoundAnimation(isSpinning);
+
   return (
-    <div className="space-y-4">
+    <div className="game slots">
       <MathInsightPanel gameType="slots" />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Slot Machine Cabinet */}
-        <div className="felt-table rounded-2xl p-6 lg:col-span-7 flex flex-col items-center justify-between gap-5">
+        <div className="playfield rounded-sm p-6 lg:col-span-7 flex flex-col items-center justify-between gap-5">
           <div className="w-full flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-gold-300">ROYAL 3-REEL SLOTS</h2>
-              <p className="text-[11px] text-[#bdb5a5]">
+              <h2 className="font-display text-lg font-bold text-ink">ROYAL 3-REEL SLOTS</h2>
+              <p className="text-[11px] text-ink">
                 투명 공개 가중치 · 정확 계산 RTP {(EXACT_SLOT_RTP * 100).toFixed(2)}%
               </p>
             </div>
-            <span className="rounded-full border border-gold-400/40 bg-gold-500/15 px-2.5 py-1 font-mono text-[11px] text-gold-200">
+            <span className="rounded-full border border-ink/40 bg-vermilion/15 px-2.5 py-1 font-mono text-[11px] text-ink">
               최대 180×
             </span>
           </div>
 
           {/* 3 Reels Display */}
-          <div className="w-full max-w-md rounded-2xl border-2 border-gold-400/70 bg-gradient-to-b from-[#1a0d08] via-[#06130e] to-[#1a0d08] p-4 shadow-[inset_0_0_24px_rgba(0,0,0,0.9)]">
+          <div className="reels w-full max-w-md p-4">
             <div className="grid grid-cols-3 gap-3">
               {reels.map((symId, idx) => {
                 const def = getSymbolDef(symId);
@@ -153,16 +156,16 @@ export const SlotsGame: React.FC = () => {
                 return (
                   <div
                     key={idx}
-                    className={`flex h-28 sm:h-32 flex-col items-center justify-center rounded-xl border-2 bg-gradient-to-b from-[#fffef8] via-[#f4ede0] to-[#dcd2bc] shadow-inner transition ${
+                    className={`flex h-28 sm:h-32 flex-col items-center justify-center rounded-sm border-2 bg-paper  transition ${
                       spinning
-                        ? 'border-gold-400 blur-[1px] scale-95'
-                        : 'border-gold-500/60 scale-100'
+                        ? 'border-ink blur-[1px] scale-95'
+                        : 'border-ink/60 scale-100'
                     }`}
                   >
                     <span
                       className={`text-5xl sm:text-6xl select-none ${spinning ? 'animate-bounce' : ''}`}
                     >
-                      {def.emoji}
+                      <ReelArt id={def.id} />
                     </span>
                   </div>
                 );
@@ -172,12 +175,12 @@ export const SlotsGame: React.FC = () => {
 
           {banner && (
             <div
-              className={`w-full rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+              className={`w-full rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
                 banner.tone === 'win'
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
                   : banner.tone === 'ldw'
-                    ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
-                    : 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                    ? 'border-amber-400/45 bg-amber-500/15 text-vermilion'
+                    : 'border-rose-400/35 bg-rose-500/15 text-vermilion'
               }`}
             >
               {banner.text}
@@ -197,21 +200,21 @@ export const SlotsGame: React.FC = () => {
                 isSpinning || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt
               }
               onClick={handleSpin}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
-              <Sparkles className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" />
               {isSpinning ? '릴 회전 중...' : `레버 당기기 (${effectiveWager.toLocaleString()} 칩)`}
             </button>
           </div>
         </div>
 
         {/* Transparent Weight & Paytable */}
-        <div className="gold-card rounded-2xl p-5 lg:col-span-5 space-y-3">
+        <div className="print-panel rounded-sm p-5 lg:col-span-5 space-y-3">
           <div>
-            <h3 className="text-sm font-extrabold text-gold-200">
+            <h3 className="text-sm font-extrabold text-ink">
               투명 공개 배당표 &amp; 릴 가중치
             </h3>
-            <p className="text-[11px] text-[#a79e8d]">
+            <p className="text-[11px] text-ink">
               각 릴은 40칸으로 구성되며, 3릴 독립 확률의 곱으로 당첨률이 결정됩니다.
             </p>
           </div>
@@ -223,31 +226,31 @@ export const SlotsGame: React.FC = () => {
               return (
                 <div
                   key={sym.id}
-                  className="flex items-center justify-between rounded-xl border border-gold-500/20 bg-felt-950/70 px-3 py-2"
+                  className="flex items-center justify-between rounded-sm border border-ink/20 bg-paper/70 px-3 py-2"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">{sym.emoji}</span>
+                    <span className="text-lg"><ReelArt id={sym.id} /></span>
                     <div>
-                      <p className="font-bold text-white">{sym.label} × 3</p>
-                      <p className="font-mono text-[10px] text-[#a79e8d]">
+                      <p className="font-bold text-ink">{sym.label} × 3</p>
+                      <p className="font-mono text-[10px] text-ink">
                         가중치 {sym.weight}/{SLOT_TOTAL_WEIGHT} · 3일치 {pTriple.toFixed(3)}%
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono text-sm font-extrabold text-gold-300">
+                  <span className="font-mono text-sm font-extrabold text-ink">
                     {sym.tripleMultiplier}×
                   </span>
                 </div>
               );
             })}
 
-            <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-950/25 px-3 py-2">
-              <span className="font-semibold text-emerald-200">🍒 체리 아무 위치 2개</span>
-              <span className="font-mono font-bold text-emerald-300">1.5×</span>
+            <div className="flex items-center justify-between rounded-sm border border-emerald-500/25 bg-jade/10 px-3 py-2">
+              <span className="font-semibold text-jade">체리 아무 위치 2개</span>
+              <span className="font-mono font-bold text-jade">1.5×</span>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-amber-500/25 bg-amber-950/25 px-3 py-2">
-              <span className="font-semibold text-amber-200">🍒 체리 아무 위치 1개 (LDW)</span>
-              <span className="font-mono font-bold text-amber-300">0.5×</span>
+            <div className="flex items-center justify-between rounded-sm border border-amber-500/25 bg-amber-950/25 px-3 py-2">
+              <span className="font-semibold text-vermilion">체리 아무 위치 1개 (LDW)</span>
+              <span className="font-mono font-bold text-vermilion">0.5×</span>
             </div>
           </div>
         </div>

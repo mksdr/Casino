@@ -89,32 +89,32 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-lg border border-gold-500/20 bg-felt-950/70 px-3 py-2">
-          <p className="text-[11px] text-[#a79e8d]">전체 누적 베팅</p>
-          <p className="font-mono text-sm font-bold text-[#f5efe3] tabular-nums">
+        <div className="rounded-sm border border-ink/20 bg-paper/70 px-3 py-2">
+          <p className="text-[11px] text-ink">전체 누적 베팅</p>
+          <p className="font-mono text-sm font-bold text-ink tabular-nums">
             {totalWager.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-3 py-2">
-          <p className="text-[11px] text-emerald-200/80">실제 카지노 수익</p>
+        <div className="rounded-sm border border-emerald-500/25 bg-jade/10 px-3 py-2">
+          <p className="text-[11px] text-jade/80">실제 카지노 수익</p>
           <p
             className={`font-mono text-sm font-bold tabular-nums ${
-              actualHouseProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
+              actualHouseProfit >= 0 ? 'text-jade' : 'text-vermilion'
             }`}
           >
             {actualHouseProfit >= 0 ? '+' : ''}
             {Math.round(actualHouseProfit).toLocaleString()} ({actualEdgePct.toFixed(1)}%)
           </p>
         </div>
-        <div className="rounded-lg border border-gold-400/30 bg-gold-500/10 px-3 py-2">
-          <p className="text-[11px] text-gold-200/80">이론 기대 수익</p>
-          <p className="font-mono text-sm font-bold text-gold-300 tabular-nums">
+        <div className="rounded-sm border border-ink/30 bg-vermilion/10 px-3 py-2">
+          <p className="text-[11px] text-ink/80">이론 기대 수익</p>
+          <p className="font-mono text-sm font-bold text-ink tabular-nums">
             +{Math.round(expectedHouseProfit).toLocaleString()} ({expectedEdgePct.toFixed(1)}%)
           </p>
         </div>
       </div>
 
-      <div className="rounded-xl border border-gold-500/20 bg-felt-950/80 p-2">
+      <div className="rounded-sm border border-ink/20 bg-paper/80 p-2">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-auto overflow-visible"
@@ -131,14 +131,14 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke="rgba(212,175,55,0.12)"
+                  stroke="rgba(36,34,31,0.12)"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={padL - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#9d9584"
+                  fill="#564c42"
                   fontSize="10"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -154,7 +154,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             y1={zeroY}
             x2={width - padR}
             y2={zeroY}
-            stroke="rgba(255,255,255,0.28)"
+            stroke="rgba(36,34,31,0.28)"
             strokeWidth="1.2"
           />
 
@@ -162,7 +162,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
           <path
             d={expectedPath}
             fill="none"
-            stroke="#f2d583"
+            stroke="#be321d"
             strokeWidth="2.2"
             strokeDasharray="6 4"
           />
@@ -171,7 +171,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
           <path
             d={actualPath}
             fill="none"
-            stroke="#34d399"
+            stroke="#235946"
             strokeWidth="2.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -183,7 +183,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
               cx={toX(points[points.length - 1].idx)}
               cy={toY(points[points.length - 1].actual)}
               r="4.5"
-              fill="#34d399"
+              fill="#235946"
               stroke="#04120c"
               strokeWidth="2"
             />
@@ -194,20 +194,20 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             x={padL + plotW / 2}
             y={height - 6}
             textAnchor="middle"
-            fill="#9d9584"
+            fill="#564c42"
             fontSize="11"
           >
             전체 누적 {count}판 · 최근 {rounds.length}판의 누적 수익 추이
           </text>
         </svg>
 
-        <div className="mt-1 flex items-center justify-center gap-5 text-[11px] text-[#cfc6b6]">
+        <div className="mt-1 flex items-center justify-center gap-5 text-[11px] text-ink">
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-5 bg-emerald-400" />
+            <span className="inline-block h-0.5 w-5 bg-jade" />
             실제 카지노 누적 수익
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-gold-300" />
+            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-vermilion" />
             이론 기대 수익 (하우스 엣지)
           </span>
         </div>

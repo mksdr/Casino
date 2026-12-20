@@ -45,7 +45,7 @@ export const CrashGame: React.FC = () => {
     ctx.clearRect(0, 0, w, h);
 
     // Grid background
-    ctx.strokeStyle = 'rgba(212,175,55,0.12)';
+    ctx.strokeStyle = 'rgba(43,38,32,0.12)';
     ctx.lineWidth = 1;
     for (let i = 1; i <= 4; i++) {
       const y = (h / 5) * i;
@@ -66,19 +66,6 @@ export const CrashGame: React.FC = () => {
     const toX = (t: number) => padL + (t / maxSec) * plotW;
     const toY = (m: number) => h - padB - ((m - 1) / (maxMult - 1)) * plotH;
 
-    // Gradient fill under curve
-    const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
-    if (status === 'crashed') {
-      grad.addColorStop(0, 'rgba(244,63,94,0.38)');
-      grad.addColorStop(1, 'rgba(244,63,94,0.02)');
-    } else if (status === 'cashed_out') {
-      grad.addColorStop(0, 'rgba(52,211,153,0.42)');
-      grad.addColorStop(1, 'rgba(52,211,153,0.02)');
-    } else {
-      grad.addColorStop(0, 'rgba(242,213,131,0.4)');
-      grad.addColorStop(1, 'rgba(242,213,131,0.02)');
-    }
-
     const steps = 60;
     ctx.beginPath();
     ctx.moveTo(toX(0), h - padB);
@@ -89,7 +76,7 @@ export const CrashGame: React.FC = () => {
     }
     ctx.lineTo(toX(elapsedSec), h - padB);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = 'rgba(195,57,34,.12)';
     ctx.fill();
 
     // Stroke curve
@@ -101,7 +88,7 @@ export const CrashGame: React.FC = () => {
       else ctx.lineTo(toX(t), toY(m));
     }
     ctx.strokeStyle =
-      status === 'crashed' ? '#fb7185' : status === 'cashed_out' ? '#34d399' : '#f2d583';
+      status === 'crashed' ? '#be301c' : status === 'cashed_out' ? '#23604a' : '#26211d';
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
@@ -228,16 +215,16 @@ export const CrashGame: React.FC = () => {
   const handleCashout = () => run('cashout');
 
   return (
-    <div className="space-y-4">
+    <div className="game crash">
       <MathInsightPanel gameType="crash" />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Live Crash Graph */}
-        <div className="felt-table rounded-2xl p-5 lg:col-span-7 space-y-4">
+        <div className="playfield rounded-sm p-5 lg:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-gold-300">CRASH MULTIPLIER</h2>
-              <p className="text-[11px] text-[#bdb5a5]">터지기 전에 캐시아웃 버튼을 누르세요!</p>
+              <h2 className="font-display text-lg font-bold text-ink">CRASH MULTIPLIER</h2>
+              <p className="text-[11px] text-ink">터지기 전에 캐시아웃 버튼을 누르세요!</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {history.slice(0, 6).map((h, i) => (
@@ -245,10 +232,10 @@ export const CrashGame: React.FC = () => {
                   key={i}
                   className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
                     h < 1.5
-                      ? 'bg-rose-500/20 text-rose-300'
+                      ? 'bg-rose-500/20 text-vermilion'
                       : h < 3
-                        ? 'bg-gold-500/20 text-gold-200'
-                        : 'bg-emerald-500/20 text-emerald-300'
+                        ? 'bg-vermilion/20 text-ink'
+                        : 'bg-emerald-500/20 text-jade'
                   }`}
                 >
                   {h.toFixed(2)}x
@@ -257,7 +244,7 @@ export const CrashGame: React.FC = () => {
             </div>
           </div>
 
-          <div className="relative overflow-hidden rounded-xl border border-gold-500/25 bg-felt-950/90">
+          <div className="relative overflow-hidden rounded-sm border border-ink/25 bg-paper/90">
             <canvas
               ref={canvasRef}
               width={560}
@@ -267,24 +254,24 @@ export const CrashGame: React.FC = () => {
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p
-                className={`font-mono text-5xl sm:text-6xl font-extrabold tabular-nums drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] ${
+                className={`font-mono text-5xl sm:text-6xl font-extrabold tabular-nums  ${
                   phase === 'crashed'
-                    ? 'text-rose-400'
+                    ? 'text-vermilion'
                     : phase === 'cashed_out'
-                      ? 'text-emerald-300'
-                      : 'text-gold-200'
+                      ? 'text-jade'
+                      : 'text-ink'
                 }`}
               >
                 {currentMult.toFixed(2)}x
               </p>
               {phase === 'crashed' && (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-3 py-0.5 text-xs font-extrabold text-rose-200">
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-3 py-0.5 text-xs font-extrabold text-vermilion">
                   <Flame className="h-3.5 w-3.5" />
                   CRASHED!
                 </span>
               )}
               {phase === 'cashed_out' && cashedAt && (
-                <span className="mt-1 rounded-full bg-emerald-500/25 px-3 py-0.5 text-xs font-extrabold text-emerald-200">
+                <span className="mt-1 rounded-full bg-emerald-500/25 px-3 py-0.5 text-xs font-extrabold text-jade">
                   {cashedAt.toFixed(2)}x 탈출 성공 (크래시 {crashPoint?.toFixed(2)}x)
                 </span>
               )}
@@ -293,10 +280,10 @@ export const CrashGame: React.FC = () => {
 
           {banner && (
             <div
-              className={`rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+              className={`rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
                 banner.tone === 'win'
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
-                  : 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
+                  : 'border-rose-400/35 bg-rose-500/15 text-vermilion'
               }`}
             >
               {banner.text}
@@ -305,7 +292,7 @@ export const CrashGame: React.FC = () => {
         </div>
 
         {/* Controls */}
-        <div className="gold-card rounded-2xl p-5 lg:col-span-5 flex flex-col justify-between gap-4">
+        <div className="print-panel rounded-sm p-5 lg:col-span-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <ChipSelector
               value={flight?.wager ?? effectiveWager}
@@ -314,15 +301,15 @@ export const CrashGame: React.FC = () => {
               disabled={phase === 'flying'}
             />
 
-            <div className="rounded-xl border border-gold-500/20 bg-felt-950/70 p-3.5 space-y-2.5">
-              <label className="flex items-center justify-between text-xs font-semibold text-gold-200">
+            <div className="rounded-sm border border-ink/20 bg-paper/70 p-3.5 space-y-2.5">
+              <label className="flex items-center justify-between text-xs font-semibold text-ink">
                 <span>자동 캐시아웃 목표 배율</span>
                 <input
                   type="checkbox"
                   checked={flight ? flight.auto !== null : useAuto}
                   disabled={phase === 'flying'}
                   onChange={(e) => setUseAuto(e.target.checked)}
-                  className="h-4 w-4 accent-gold-400"
+                  className="h-4 w-4 accent-vermilion"
                 />
               </label>
               <div className="flex items-center gap-2">
@@ -334,9 +321,9 @@ export const CrashGame: React.FC = () => {
                   disabled={!useAuto || phase === 'flying'}
                   value={flight?.auto ?? autoCashout}
                   onChange={(e) => setAutoCashout(e.target.value)}
-                  className="w-full rounded-lg border border-gold-500/30 bg-felt-900 px-3 py-2 font-mono text-sm text-white outline-none disabled:opacity-40"
+                  className="w-full rounded-sm border border-ink/30 bg-paper px-3 py-2 font-mono text-sm text-ink outline-none disabled:opacity-40"
                 />
-                <span className="font-mono text-xs text-gold-300">배</span>
+                <span className="font-mono text-xs text-ink">배</span>
               </div>
               <div className="flex gap-1.5">
                 {['1.50', '2.00', '3.00', '5.00'].map((preset) => (
@@ -348,7 +335,7 @@ export const CrashGame: React.FC = () => {
                       setUseAuto(true);
                       setAutoCashout(preset);
                     }}
-                    className="flex-1 rounded-md border border-gold-500/25 bg-felt-900 py-1 font-mono text-[11px] text-gold-200 hover:bg-felt-800"
+                    className="flex-1 rounded-md border border-ink/25 bg-paper py-1 font-mono text-[11px] text-ink hover:bg-paper"
                   >
                     {preset}x
                   </button>
@@ -361,7 +348,7 @@ export const CrashGame: React.FC = () => {
             <button
               type="button"
               onClick={handleCashout}
-              className="w-full animate-pulse-gold inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-500 py-4 text-base font-extrabold text-felt-950 shadow-xl hover:brightness-110"
+              className="w-full  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper hover:brightness-110"
             >
               <TrendingUp className="h-5 w-5" />
               지금 캐시아웃! (
@@ -372,7 +359,7 @@ export const CrashGame: React.FC = () => {
               type="button"
               disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
               onClick={handleLaunch}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-4 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
               <Rocket className="h-4 w-4" />
               발사 시작 ({effectiveWager.toLocaleString()} 칩)

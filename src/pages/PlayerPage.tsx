@@ -3,11 +3,10 @@ import { Link } from 'react-router-dom';
 import {
   BarChart3,
   Coins,
-  Crown,
-  Dices,
+  Spade,
   Radio,
   Shield,
-  Sparkles,
+  ArrowRight,
   Tv,
   UserPlus,
   Volume2,
@@ -15,7 +14,9 @@ import {
 } from 'lucide-react';
 import { GameType } from '../adapters/types';
 import { BankruptcyModal } from '../components/BankruptcyModal';
-import { GroupRoundPanel } from '../components/GroupRoundPanel';
+import { GroupVisit } from '../components/GroupVisit';
+import { canJoin } from '../components/roundAccess';
+import type { GroupRound } from '../adapters/types';
 import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
 import { LegalBanner } from '../components/LegalBanner';
 import { MathToastStack } from '../components/MathToastStack';
@@ -49,8 +50,7 @@ export const PlayerPage: React.FC = () => {
     toggleMute,
     enterAsPlayer,
     switchNewVisitor,
-    placeGroupBet,
-    cashoutGroupCrash,
+    soloBusy,
   } = useCasino();
 
   const [nicknameInput, setNicknameInput] = useState('');
@@ -59,10 +59,31 @@ export const PlayerPage: React.FC = () => {
   const [selectedGame, setSelectedGame] = useState<GameType>('roulette');
   const [showStatsModal, setShowStatsModal] = useState(false);
 
+  const [visit, setVisit] = useState<GroupRound | null>(null);
+  useEffect(() => {
+    setVisit(null);
+    setShowStatsModal(false);
+  }, [currentPlayer?.id]);
   const pendingGame = currentPlayer?.solo?.game;
   useEffect(() => {
     if (pendingGame) setSelectedGame(pendingGame);
   }, [pendingGame]);
+
+  // Keep cash-out accessible after reloading during a live group round.
+  const group = snapshot?.activeGroupRound;
+  useEffect(() => {
+    if (
+      !visit &&
+      !soloBusy &&
+      group &&
+      group.status !== 'settled' &&
+      snapshot?.activeGroupBets.some(
+        (b) => b.playerId === currentPlayer?.id && b.groupRoundId === group.id && !b.settled,
+      )
+    ) {
+      setVisit(group);
+    }
+  }, [visit, soloBusy, group, snapshot?.activeGroupBets, currentPlayer?.id]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +105,7 @@ export const PlayerPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-gold-300">
+      <div className="flex min-h-screen items-center justify-center text-ink">
         GRAND FELT 카지노 시뮬레이터를 불러오는 중...
       </div>
     );
@@ -93,9 +114,9 @@ export const PlayerPage: React.FC = () => {
   if (error || !snapshot) {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="gold-card max-w-md rounded-2xl p-6 text-center space-y-3">
-          <p className="text-sm font-bold text-rose-300">데이터 연결 오류</p>
-          <p className="text-xs text-[#c7bfb0]">{error ?? '초기 상태 로드 실패'}</p>
+        <div className="print-panel max-w-md rounded-sm p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-vermilion">데이터 연결 오류</p>
+          <p className="text-xs text-ink">{error ?? '초기 상태 로드 실패'}</p>
         </div>
       </div>
     );
@@ -104,60 +125,47 @@ export const PlayerPage: React.FC = () => {
   // Entry gate (Nickname only — no login/signup)
   if (!currentPlayer) {
     return (
-      <div className="flex min-h-screen flex-col">
-        <main className="flex flex-1 items-center justify-center p-4">
-          <div className="felt-table gold-glow w-full max-w-md rounded-3xl border border-gold-400/40 p-7 space-y-6">
-            <div className="text-center space-y-2">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-gold-400/50 bg-gold-500/15 text-gold-300">
-                <Crown className="h-7 w-7" />
+      <div className="gate">
+        <main>
+          <form className="ticket" onSubmit={handleJoin}>
+            <div className="ticket-face">
+              <div className="ticket-line">
+                ADMIT ONE <span>♠ ♥ ♦ ♣</span> 1인 입장권
               </div>
-              <h1 className="font-display text-2xl font-extrabold tracking-wider gold-text">
-                GRAND FELT
-              </h1>
-              <p className="text-xs leading-relaxed text-[#cfc6b6]">
-                확률·기댓값·대수의 법칙을 직접 체험하는 카지노 수학 시뮬레이터
-              </p>
-              <span className="inline-block rounded-full border border-gold-500/30 bg-felt-950/70 px-3 py-1 font-mono text-[11px] text-gold-300">
-                초기 지급 {snapshot.config.initialChips.toLocaleString()} 가상 칩 · 회원가입 없음
-              </span>
-            </div>
-
-            <form onSubmit={handleJoin} className="space-y-3">
-              <label className="block text-xs font-semibold text-gold-200">
-                사용할 닉네임 (1~20자)
+              <h1>GRAND FELT</h1>
+              <p>확률과 기댓값을 만나는 일곱 가지 게임</p>
+              <label htmlFor="visitor">
+                닉네임 <small>1–20자</small>
               </label>
               <input
-                type="text"
+                id="visitor"
                 maxLength={20}
                 value={nicknameInput}
-                onChange={(e) => setNicknameInput(e.target.value)}
-                placeholder="예: 확률마스터, 3반김철수"
-                className="w-full rounded-xl border border-gold-500/35 bg-felt-950/90 px-4 py-3 text-sm text-white placeholder:text-[#746d60] outline-none focus:border-gold-400"
                 autoFocus
+                onChange={(e) => setNicknameInput(e.target.value)}
+                placeholder="닉네임을 입력하세요"
               />
-              {joinError && <p className="text-xs text-rose-300">{joinError}</p>}
-
-              <button
-                type="submit"
-                disabled={joining}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg transition hover:brightness-110 disabled:opacity-50"
-              >
-                <Sparkles className="h-4 w-4" />
-                {joining ? '입장 중...' : '시뮬레이션 입장하기'}
+              {joinError && <p role="alert">{joinError}</p>}
+              <button className="press" disabled={joining}>
+                {joining ? '입장 중…' : '입장하기'} <ArrowRight />
               </button>
-            </form>
-
-            <div className="flex items-center justify-between border-t border-gold-500/15 pt-4 text-xs text-[#a79e8d]">
-              <Link to="/display" className="inline-flex items-center gap-1 hover:text-gold-300">
-                <Tv className="h-3.5 w-3.5" />
-                대형 전광판
-              </Link>
-              <Link to="/host" className="inline-flex items-center gap-1 hover:text-gold-300">
-                <Shield className="h-3.5 w-3.5" />
-                호스트 패널
-              </Link>
             </div>
-          </div>
+            <aside>
+              <span>GRAND FELT</span>
+              <div className="seal" aria-hidden="true">
+                ♠
+              </div>
+              <span>시작 칩</span>
+              <strong>{snapshot.config.initialChips.toLocaleString()}</strong>
+              <span>VIRTUAL CHIPS</span>
+            </aside>
+          </form>
+          <nav>
+            <Link to="/display">대형 전광판 ↗</Link>
+            <Link to="/host">
+              <Shield size={14} /> 호스트 패널
+            </Link>
+          </nav>
         </main>
         <LegalBanner />
       </div>
@@ -165,35 +173,53 @@ export const PlayerPage: React.FC = () => {
   }
 
   const netProfit = currentPlayer.totalWon - currentPlayer.totalWagered;
-  const activeGroup = snapshot.activeGroupRound;
-  const showGroupPanel = activeGroup && activeGroup.status !== 'settled';
+  const activeGroup = group ?? null;
+  const available = canJoin(activeGroup, soloBusy);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="player flex min-h-screen flex-col">
       {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-gold-500/20 bg-felt-950/92 px-3 py-2.5 backdrop-blur-md sm:px-5">
+      <header className="sticky top-0 z-30 border-b border-ink/20 bg-paper/92 px-3 py-2.5 backdrop-blur-md sm:px-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <Crown className="h-5 w-5 text-gold-400" />
-            <span className="font-display text-base font-extrabold tracking-wider gold-text">
+            <Spade className="h-5 w-5 text-ink" />
+            <span className="font-display text-base font-extrabold tracking-wider masthead">
               GRAND FELT
             </span>
-            <span className="hidden sm:inline rounded-full border border-gold-500/25 bg-felt-900 px-2 py-0.5 text-[10px] font-mono text-[#c5bdad]">
+            <span className="hidden sm:inline rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[10px] font-mono text-ink">
               {snapshot.mode === 'supabase' ? 'ONLINE' : 'LOCAL'}
             </span>
           </div>
 
+          {!visit && activeGroup && activeGroup.status === 'betting' && (
+            <div className="invitation">
+              <strong>단체전 · {GAME_META[activeGroup.gameType].name}</strong>
+              <button
+                disabled={!available}
+                onClick={() => {
+                  if (!available) return;
+                  setShowStatsModal(false);
+                  setVisit(activeGroup);
+                }}
+              >
+                {available ? '참가하기 →' : '현재 판을 마치면 참가 가능'}
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             {/* Balance Pill */}
-            <div className="flex items-center gap-2 rounded-xl border border-gold-400/40 bg-felt-900 px-3 py-1.5">
-              <Coins className="h-4 w-4 text-gold-300" />
+            <div
+              className="flex items-center gap-2 rounded-sm border border-ink/40 bg-paper px-3 py-1.5"
+              title={currentPlayer.nickname}
+            >
+              <Coins className="h-4 w-4 text-ink" />
               <div className="leading-tight">
-                <p className="font-mono text-sm font-extrabold text-gold-200 tabular-nums">
+                <p className="font-mono text-sm font-extrabold text-ink tabular-nums">
                   {currentPlayer.balance.toLocaleString()}
                 </p>
                 <p
                   className={`font-mono text-[10px] tabular-nums ${
-                    netProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                    netProfit >= 0 ? 'text-jade' : 'text-vermilion'
                   }`}
                 >
                   {currentPlayer.nickname} (
@@ -204,8 +230,9 @@ export const PlayerPage: React.FC = () => {
 
             <button
               type="button"
+              disabled={!!visit}
               onClick={() => setShowStatsModal((v) => !v)}
-              className="rounded-lg border border-gold-500/25 bg-felt-900 p-2 text-gold-200 hover:bg-felt-800"
+              className="rounded-sm border border-ink/25 bg-paper p-2 text-ink hover:bg-paper"
               title="내 통계 & 대수의 법칙"
             >
               <BarChart3 className="h-4 w-4" />
@@ -214,7 +241,7 @@ export const PlayerPage: React.FC = () => {
             <button
               type="button"
               onClick={toggleMute}
-              className="rounded-lg border border-gold-500/25 bg-felt-900 p-2 text-gold-200 hover:bg-felt-800"
+              className="rounded-sm border border-ink/25 bg-paper p-2 text-ink hover:bg-paper"
               title={muted ? '효과음 켜기' : '음소거'}
             >
               {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -222,20 +249,20 @@ export const PlayerPage: React.FC = () => {
 
             <button
               type="button"
-              disabled={!!pendingGame}
+              disabled={soloBusy || !!visit}
               onClick={switchNewVisitor}
-              className="inline-flex items-center gap-1 rounded-lg border border-gold-500/25 bg-felt-900 px-2.5 py-2 text-xs font-semibold text-[#dfd7c8] hover:bg-felt-800"
+              className="inline-flex items-center gap-1 rounded-sm border border-ink/25 bg-paper px-2.5 py-2 text-xs font-semibold text-ink hover:bg-paper"
               title="부스 다음 참가자용 새 세션 전환"
             >
-              <UserPlus className="h-3.5 w-3.5 text-gold-300" />
+              <UserPlus className="h-3.5 w-3.5 text-ink" />
               <span className="hidden md:inline">새 참가자</span>
             </button>
 
             <Link
               to="/display"
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-gold-500/25 bg-felt-900 px-2.5 py-2 text-xs font-semibold text-[#dfd7c8] hover:bg-felt-800"
+              className="hidden sm:inline-flex items-center gap-1 rounded-sm border border-ink/25 bg-paper px-2.5 py-2 text-xs font-semibold text-ink hover:bg-paper"
             >
-              <Tv className="h-3.5 w-3.5 text-gold-300" />
+              <Tv className="h-3.5 w-3.5 text-ink" />
               전광판
             </Link>
           </div>
@@ -243,97 +270,85 @@ export const PlayerPage: React.FC = () => {
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 p-3 sm:p-5 space-y-4">
-        {/* Live Group Round Banner / Panel */}
-        {showGroupPanel && activeGroup && (
-          <GroupRoundPanel
-            round={activeGroup}
-            bets={snapshot.activeGroupBets}
-            player={currentPlayer}
-            tableLimit={snapshot.config.tableLimit}
-            onPlaceBet={async (wager, betPayload) => {
-              await placeGroupBet({ groupRoundId: activeGroup.id, wager, betPayload });
-            }}
-            onCashoutCrash={async (mult) => {
-              await cashoutGroupCrash(activeGroup.id, mult);
-            }}
-          />
-        )}
+        {visit ? (
+          <GroupVisit round={visit} leave={() => setVisit(null)} />
+        ) : (
+          <>
+            {/* Quick Stats Drawer */}
+            {showStatsModal && (
+              <section className="stats print-panel rounded-sm p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-extrabold text-ink">
+                    전체 대수의 법칙 현황 &amp; 내 요약 ({currentPlayer.roundsPlayed}판)
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setShowStatsModal(false)}
+                    className="text-xs text-ink hover:text-vermilion"
+                  >
+                    닫기
+                  </button>
+                </div>
+                <LawOfLargeNumbersChart
+                  rounds={snapshot.rounds}
+                  players={snapshot.players}
+                  height={210}
+                />
+              </section>
+            )}
 
-        {/* Quick Stats Drawer */}
-        {showStatsModal && (
-          <section className="gold-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-gold-200">
-                전체 대수의 법칙 현황 &amp; 내 요약 ({currentPlayer.roundsPlayed}판)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowStatsModal(false)}
-                className="text-xs text-[#a79e8d] hover:text-white"
-              >
-                닫기
-              </button>
-            </div>
-            <LawOfLargeNumbersChart
-              rounds={snapshot.rounds}
-              players={snapshot.players}
-              height={210}
-            />
-          </section>
-        )}
+            {/* 7-Game Horizontal Navigation Tabs */}
+            <nav className="flex items-center gap-2 overflow-x-auto pb-1">
+              {GAME_ORDER.map((g, index) => {
+                const meta = GAME_META[g];
+                const active = selectedGame === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={soloBusy && g !== selectedGame}
+                    onClick={() => setSelectedGame(g)}
+                    className={`shrink-0 flex items-center gap-1.5 rounded-sm border px-3.5 py-2 text-xs font-bold transition ${
+                      active
+                        ? 'border-ink bg-vermilion/20 text-ink'
+                        : 'border-ink/20 bg-paper/80 text-ink hover:border-ink/40 hover:text-vermilion'
+                    }`}
+                  >
+                    <small>0{index + 1}</small>
+                    <span>{meta.name}</span>
+                    {meta.supportsGroup && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-jade">
+                        <Radio className="h-2.5 w-2.5" />
+                        단체
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-        {pendingGame && (
-          <p className="text-center text-sm text-gold-300">
-            진행 중인 게임을 마치면 다른 게임으로 이동할 수 있습니다.
-          </p>
+            {/* Active Game Stage */}
+            {selectedGame === 'roulette' && <RouletteGame />}
+            {selectedGame === 'baccarat' && <BaccaratGame />}
+            {selectedGame === 'crash' && <CrashGame />}
+            {selectedGame === 'sicbo' && <SicBoGame />}
+            {selectedGame === 'blackjack' && <BlackjackGame />}
+            {selectedGame === 'slots' && <SlotsGame />}
+            {selectedGame === 'videopoker' && <VideoPokerGame />}
+          </>
         )}
-        {/* 7-Game Horizontal Navigation Tabs */}
-        <nav className="flex items-center gap-2 overflow-x-auto pb-1">
-          {GAME_ORDER.map((g) => {
-            const meta = GAME_META[g];
-            const active = selectedGame === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                disabled={!!pendingGame && g !== pendingGame}
-                onClick={() => setSelectedGame(g)}
-                className={`shrink-0 flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                  active
-                    ? 'border-gold-400 bg-gold-500/20 text-gold-200 gold-glow'
-                    : 'border-gold-500/20 bg-felt-900/80 text-[#c4bcac] hover:border-gold-400/40 hover:text-white'
-                }`}
-              >
-                <Dices className="h-3.5 w-3.5 text-gold-400" />
-                <span>{meta.name}</span>
-                {meta.supportsGroup && (
-                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
-                    <Radio className="h-2.5 w-2.5" />
-                    단체
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Active Game Stage */}
-        {selectedGame === 'roulette' && <RouletteGame />}
-        {selectedGame === 'baccarat' && <BaccaratGame />}
-        {selectedGame === 'crash' && <CrashGame />}
-        {selectedGame === 'sicbo' && <SicBoGame />}
-        {selectedGame === 'blackjack' && <BlackjackGame />}
-        {selectedGame === 'slots' && <SlotsGame />}
-        {selectedGame === 'videopoker' && <VideoPokerGame />}
       </main>
 
-      <LegalBanner compact />
       <MathToastStack />
-      <BankruptcyModal
-        player={currentPlayer}
+      <LegalBanner compact />
+      {!visit && !soloBusy && (
+        <BankruptcyModal
+          player={currentPlayer}
 
-        onSwitchVisitor={switchNewVisitor}
-      />
+          onSwitchVisitor={switchNewVisitor}
+        />
+      )}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { RefreshCw, ArrowRight } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
@@ -109,25 +109,25 @@ export const VideoPokerGame: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="game videopoker">
       <MathInsightPanel gameType="videopoker" />
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Card Table */}
-        <div className="felt-table rounded-2xl p-5 lg:col-span-7 flex flex-col justify-between gap-5">
+        <div className="playfield rounded-sm p-5 lg:col-span-7 flex flex-col justify-between gap-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-gold-300">
+              <h2 className="font-display text-lg font-bold text-ink">
                 VIDEO POKER · JACKS OR BETTER
               </h2>
-              <p className="text-[11px] text-[#bdb5a5]">
+              <p className="text-[11px] text-ink">
                 {phase === 'holding'
                   ? '남길 카드(HOLD)를 탭해 선택한 뒤 교체(Draw)를 누르세요!'
                   : '9/6 풀페이 배당표 · 5장 배부 후 1회 교체'}
               </p>
             </div>
             {currentRank !== 'nothing' && (
-              <span className="rounded-full border border-gold-300/60 bg-gold-500/20 px-3 py-1 text-xs font-extrabold text-gold-200">
+              <span className="rounded-full border border-ink/60 bg-vermilion/20 px-3 py-1 text-xs font-extrabold text-ink">
                 {VIDEO_POKER_PAYTABLE.find((r) => r.id === currentRank)?.name}
               </span>
             )}
@@ -155,12 +155,12 @@ export const VideoPokerGame: React.FC = () => {
 
           {banner && (
             <div
-              className={`rounded-xl border px-4 py-2.5 text-center text-xs font-bold ${
+              className={`rounded-sm border px-4 py-2.5 text-center text-xs font-bold ${
                 banner.tone === 'win'
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-jade'
                   : banner.tone === 'loss'
-                    ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
-                    : 'border-gold-400/35 bg-gold-500/15 text-gold-200'
+                    ? 'border-rose-400/35 bg-rose-500/15 text-vermilion'
+                    : 'border-ink/35 bg-vermilion/15 text-ink'
               }`}
             >
               {banner.text}
@@ -171,7 +171,7 @@ export const VideoPokerGame: React.FC = () => {
             <button
               type="button"
               onClick={handleDraw}
-              className="w-full animate-pulse-gold inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110"
+              className="w-full  inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110"
             >
               <RefreshCw className="h-4 w-4" />
               선택 카드 유지하고 나머지 교체 (Draw)
@@ -183,9 +183,9 @@ export const VideoPokerGame: React.FC = () => {
                 type="button"
                 disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
                 onClick={handleDeal}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
               >
-                <Sparkles className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4" />
                 5장 받기 (Deal · {effectiveWager.toLocaleString()} 칩)
               </button>
             </div>
@@ -193,10 +193,10 @@ export const VideoPokerGame: React.FC = () => {
         </div>
 
         {/* 9/6 Paytable */}
-        <div className="gold-card rounded-2xl p-5 lg:col-span-5 space-y-2.5">
+        <div className="print-panel rounded-sm p-5 lg:col-span-5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-gold-200">9/6 족보 배당표 &amp; 확률</h3>
-            <span className="font-mono text-[10px] text-[#a79e8d]">최적 RTP 99.54%</span>
+            <h3 className="text-sm font-extrabold text-ink">9/6 족보 배당표 &amp; 확률</h3>
+            <span className="font-mono text-[10px] text-ink">최적 RTP 99.54%</span>
           </div>
           <div className="space-y-1 text-xs">
             {VIDEO_POKER_PAYTABLE.map((row) => {
@@ -204,19 +204,19 @@ export const VideoPokerGame: React.FC = () => {
               return (
                 <div
                   key={row.id}
-                  className={`flex items-center justify-between rounded-lg border px-3 py-2 transition ${
+                  className={`flex items-center justify-between rounded-sm border px-3 py-2 transition ${
                     hit
-                      ? 'border-gold-300 bg-gold-500/25 font-bold text-gold-100'
-                      : 'border-gold-500/15 bg-felt-950/65 text-[#d7cfc0]'
+                      ? 'border-ink bg-vermilion/25 font-bold text-ink'
+                      : 'border-ink/15 bg-paper/65 text-ink'
                   }`}
                 >
                   <div>
                     <span>{row.name}</span>
-                    <span className="ml-2 font-mono text-[10px] text-[#9b9384]">
+                    <span className="ml-2 font-mono text-[10px] text-ink">
                       ({row.probabilityLabel})
                     </span>
                   </div>
-                  <span className="font-mono font-extrabold text-gold-300">{row.multiplier}×</span>
+                  <span className="font-mono font-extrabold text-ink">{row.multiplier}×</span>
                 </div>
               );
             })}
