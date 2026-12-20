@@ -245,7 +245,7 @@ export const RouletteGame: React.FC = () => {
           {/* Recent pockets */}
           <div className="w-full space-y-1.5">
             <p className="text-[11px] text-ink">최근 결과</p>
-            <div className="flex flex-wrap gap-1.5 min-h-[28px]">
+            <div className="pocket-history flex flex-wrap gap-1.5 min-h-[28px]">
               {history.length === 0 ? (
                 <span className="text-xs text-ink">아직 스핀 기록이 없습니다.</span>
               ) : (

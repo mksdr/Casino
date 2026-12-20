@@ -3,6 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Resolve the saved preference before styles or React can paint. -->
+    <script>
+      (() => {
+        const root = document.documentElement;
+        const system = matchMedia('(prefers-color-scheme: dark)');
+        function apply() {
+          const mode = root.dataset.mode;
+          const theme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+          if (root.dataset.theme !== theme) root.dataset.theme = theme;
+        }
+        function restore() {
+          let mode;
+          try { mode = localStorage.getItem('grand-felt.theme'); } catch {}
+          root.dataset.mode = mode === 'dark' || mode === 'light' ? mode : 'system';
+          apply();
+        }
+        restore();
+        system.addEventListener('change', apply);
+        window.addEventListener('storage', event => {
+          if (event.key === 'grand-felt.theme' || event.key === null) restore();
+        });
+        window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
+        window.addEventListener('grand-felt:theme', apply);
+      })();
+    </script>
     <title>GRAND FELT — 카지노 확률·수학 체험 시뮬레이터</title>
   </head>
   <body>

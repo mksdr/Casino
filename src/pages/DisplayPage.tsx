@@ -1,3 +1,4 @@
+import { ThemeSelect } from '../components/ThemeSelect';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, Award, Spade, Radio, Shield, Users, Volume2, VolumeX } from 'lucide-react';
@@ -83,6 +84,7 @@ export const DisplayPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <ThemeSelect />
             <span
               className={`rounded-full border px-3 py-1 font-mono font-semibold ${
                 snapshot.mode === 'supabase'

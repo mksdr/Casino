@@ -131,16 +131,16 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke="rgba(36,34,31,0.12)"
+                  stroke="var(--ink)" strokeOpacity=".12"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={padL - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#564c42"
+                  fill="var(--ink)"
                   fontSize="10"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="var(--font-mono)"
                 >
                   {Math.round(val).toLocaleString()}
                 </text>
@@ -154,7 +154,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             y1={zeroY}
             x2={width - padR}
             y2={zeroY}
-            stroke="rgba(36,34,31,0.28)"
+            stroke="var(--ink)" strokeOpacity=".28"
             strokeWidth="1.2"
           />
 
@@ -162,7 +162,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
           <path
             d={expectedPath}
             fill="none"
-            stroke="#be321d"
+            stroke="var(--red)"
             strokeWidth="2.2"
             strokeDasharray="6 4"
           />
@@ -171,7 +171,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
           <path
             d={actualPath}
             fill="none"
-            stroke="#235946"
+            stroke="var(--color-jade)"
             strokeWidth="2.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -183,8 +183,8 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
               cx={toX(points[points.length - 1].idx)}
               cy={toY(points[points.length - 1].actual)}
               r="4.5"
-              fill="#235946"
-              stroke="#04120c"
+              fill="var(--color-jade)"
+              stroke="var(--paper)"
               strokeWidth="2"
             />
           )}
@@ -194,7 +194,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             x={padL + plotW / 2}
             y={height - 6}
             textAnchor="middle"
-            fill="#564c42"
+            fill="var(--ink)"
             fontSize="11"
           >
             전체 누적 {count}판 · 최근 {rounds.length}판의 누적 수익 추이

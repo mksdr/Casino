@@ -1,3 +1,4 @@
+import { ThemeSelect } from '../components/ThemeSelect';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -110,7 +111,8 @@ export const HostPage: React.FC = () => {
               호스트 패널 잠금 해제
             </button>
 
-            <div className="flex justify-center gap-4 text-xs text-ink">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-ink">
+              <ThemeSelect />
               <Link to="/" className="hover:text-ink">
                 ← 플레이어 화면
               </Link>
@@ -282,7 +284,8 @@ export const HostPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <ThemeSelect />
             <Link
               to="/display"
               className="inline-flex items-center gap-1.5 rounded-sm border border-ink/40 bg-vermilion/15 px-3 py-1.5 font-semibold text-ink hover:bg-vermilion/25"

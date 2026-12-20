@@ -239,7 +239,7 @@ export const BaccaratGame: React.FC = () => {
               roadmap.map((w, i) => (
                 <span
                   key={i}
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-extrabold text-paper ${
+                  className={`roadmap inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-extrabold text-paper ${
                     w === 'player'
                       ? 'bg-sky-600'
                       : w === 'banker'

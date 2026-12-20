@@ -1,3 +1,4 @@
+import { ThemeSelect } from '../components/ThemeSelect';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -162,6 +163,7 @@ export const PlayerPage: React.FC = () => {
           </form>
           <nav>
             <Link to="/display">대형 전광판 ↗</Link>
+            <ThemeSelect />
             <Link to="/host">
               <Shield size={14} /> 호스트 패널
             </Link>
@@ -207,6 +209,7 @@ export const PlayerPage: React.FC = () => {
             </div>
           )}
           <div className="flex items-center gap-2">
+            <ThemeSelect />
             {/* Balance Pill */}
             <div
               className="flex items-center gap-2 rounded-sm border border-ink/40 bg-paper px-3 py-1.5"

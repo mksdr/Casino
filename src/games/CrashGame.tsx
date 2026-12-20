@@ -34,7 +34,11 @@ export const CrashGame: React.FC = () => {
   const maxAllowed = Math.min(balance, tableLimit);
   const effectiveWager = Math.min(wager, maxAllowed);
 
+  const lastFrame = useRef<[number, number, CrashPhase]>([0, 1, 'idle']);
+  const colors = useRef({ ink: '', red: '', jade: '' });
+
   const drawCurve = (elapsedSec: number, mult: number, status: CrashPhase) => {
+    lastFrame.current = [elapsedSec, mult, status];
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -45,7 +49,8 @@ export const CrashGame: React.FC = () => {
     ctx.clearRect(0, 0, w, h);
 
     // Grid background
-    ctx.strokeStyle = 'rgba(43,38,32,0.12)';
+    ctx.strokeStyle = colors.current.ink;
+    ctx.globalAlpha = 0.15;
     ctx.lineWidth = 1;
     for (let i = 1; i <= 4; i++) {
       const y = (h / 5) * i;
@@ -76,8 +81,9 @@ export const CrashGame: React.FC = () => {
     }
     ctx.lineTo(toX(elapsedSec), h - padB);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(195,57,34,.12)';
+    ctx.fillStyle = colors.current.red;
     ctx.fill();
+    ctx.globalAlpha = 1;
 
     // Stroke curve
     ctx.beginPath();
@@ -88,20 +94,33 @@ export const CrashGame: React.FC = () => {
       else ctx.lineTo(toX(t), toY(m));
     }
     ctx.strokeStyle =
-      status === 'crashed' ? '#be301c' : status === 'cashed_out' ? '#23604a' : '#26211d';
+      status === 'crashed' ? colors.current.red : status === 'cashed_out' ? colors.current.jade : colors.current.ink;
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
     // Tip dot
     ctx.beginPath();
     ctx.arc(toX(elapsedSec), toY(mult), 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = status === 'crashed' ? '#f43f5e' : '#fff5d6';
+    ctx.fillStyle = ctx.strokeStyle;
     ctx.fill();
   };
 
-  useEffect(() => {
-    drawCurve(0, 1.0, 'idle');
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    const repaint = () => {
+      const style = getComputedStyle(root);
+      colors.current = {
+        ink: style.getPropertyValue('--ink').trim(),
+        red: style.getPropertyValue('--red').trim(),
+        jade: style.getPropertyValue('--color-jade').trim(),
+      };
+      drawCurve(...lastFrame.current);
+    };
+    repaint();
+    const observer = new MutationObserver(repaint);
+    observer.observe(root, { attributeFilter: ['data-theme'] });
     return () => {
+      observer.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);

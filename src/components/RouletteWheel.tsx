@@ -107,7 +107,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
                   fill="#fdf8ee"
                   fontSize={9}
                   fontWeight="700"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="var(--font-mono)"
                   textAnchor="middle"
                   dominantBaseline="central"
                   transform={`rotate(${idx * sliceAngle + sliceAngle / 2}, ${tx}, ${ty})`}
@@ -147,7 +147,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
               fill="#ffffff"
               fontSize="22"
               fontWeight="800"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="var(--font-mono)"
               textAnchor="middle"
               dominantBaseline="central"
             >
@@ -161,7 +161,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
             fill="var(--ink)"
             fontSize="16"
             fontWeight="700"
-            fontFamily="Georgia, serif"
+            fontFamily="var(--font-display)"
             textAnchor="middle"
             dominantBaseline="central"
           >
