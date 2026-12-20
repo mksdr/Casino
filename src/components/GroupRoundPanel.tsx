@@ -213,7 +213,12 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => openGuideModal(round.gameType)}
+          onClick={() =>
+            openGuideModal(
+              round.gameType,
+              round.gameType === 'roulette' ? rouletteVariant : undefined,
+            )
+          }
           className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-vermilion/50 bg-vermilion/10 px-2.5 py-1 text-[11px] font-bold text-vermilion hover:bg-vermilion/20"
         >
           <HelpCircle className="h-3.5 w-3.5" />

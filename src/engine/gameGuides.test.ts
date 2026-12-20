@@ -87,5 +87,23 @@ describe('Game Guides Data & Visual Components', () => {
     );
     expect(allModalHtml).toContain('7종 게임 둘러보기');
     expect(allModalHtml).toContain('용어·배당 사전');
+
+    const euModalHtml = renderToStaticMarkup(
+      createElement(GameGuideModal, {
+        target: 'roulette',
+        rouletteVariant: 'european',
+        onClose: () => {},
+      }),
+    );
+    const usModalHtml = renderToStaticMarkup(
+      createElement(GameGuideModal, {
+        target: 'roulette',
+        rouletteVariant: 'american',
+        onClose: () => {},
+      }),
+    );
+    expect(euModalHtml).toContain('유럽식 37칸');
+    expect(usModalHtml).toContain('미국식 38칸');
+    expect(usModalHtml).toContain('0·00');
   });
 });

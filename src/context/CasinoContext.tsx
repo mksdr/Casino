@@ -7,6 +7,7 @@ import {
   getCasinoBackend,
   Player,
   PlaceGroupBetInput,
+  RouletteVariant,
 } from '../adapters';
 import { soundEngine } from '../audio/soundEngine';
 import { MathToast } from '../engine/mathInsights';
@@ -40,7 +41,8 @@ interface CasinoContextValue {
   beginnerHintsEnabled: boolean;
   toggleBeginnerHints: () => void;
   guideModalTarget: GameType | 'all' | null;
-  openGuideModal: (target: GameType | 'all') => void;
+  guideModalRouletteVariant: RouletteVariant | null;
+  openGuideModal: (target: GameType | 'all', rouletteVariant?: RouletteVariant) => void;
   closeGuideModal: () => void;
 }
 
@@ -76,6 +78,8 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [collapsedGuides, setCollapsedGuides] = useState<Partial<Record<GameType, boolean>>>({});
   const [beginnerHintsEnabled, setBeginnerHintsEnabled] = useState(true);
   const [guideModalTarget, setGuideModalTarget] = useState<GameType | 'all' | null>(null);
+  const [guideModalRouletteVariant, setGuideModalRouletteVariant] =
+    useState<RouletteVariant | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -117,6 +121,7 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setCollapsedGuides({});
     setBeginnerHintsEnabled(true);
     setGuideModalTarget(null);
+    setGuideModalRouletteVariant(null);
   }, [playerId]);
 
   const wasBankrupt = React.useRef(false);
@@ -236,12 +241,17 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setBeginnerHintsEnabled((v) => !v);
   }, []);
 
-  const openGuideModal = useCallback((target: GameType | 'all') => {
-    setGuideModalTarget(target);
-  }, []);
+  const openGuideModal = useCallback(
+    (target: GameType | 'all', rouletteVariant?: RouletteVariant) => {
+      setGuideModalTarget(target);
+      setGuideModalRouletteVariant(rouletteVariant ?? null);
+    },
+    [],
+  );
 
   const closeGuideModal = useCallback(() => {
     setGuideModalTarget(null);
+    setGuideModalRouletteVariant(null);
   }, []);
 
   const value: CasinoContextValue = {
@@ -268,6 +278,7 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     beginnerHintsEnabled,
     toggleBeginnerHints,
     guideModalTarget,
+    guideModalRouletteVariant,
     openGuideModal,
     closeGuideModal,
   };

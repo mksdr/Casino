@@ -55,6 +55,7 @@ export const PlayerPage: React.FC = () => {
     switchNewVisitor,
     soloBusy,
     guideModalTarget,
+    guideModalRouletteVariant,
     openGuideModal,
     closeGuideModal,
   } = useCasino();
@@ -186,7 +187,7 @@ export const PlayerPage: React.FC = () => {
         </div>
         <GameGuideModal
           target={guideModalTarget}
-          rouletteVariant={snapshot.config.rouletteVariant}
+          rouletteVariant={guideModalRouletteVariant ?? snapshot.config.rouletteVariant}
           onClose={closeGuideModal}
         />
       </>
@@ -376,7 +377,7 @@ export const PlayerPage: React.FC = () => {
       <LegalBanner compact />
       <GameGuideModal
         target={guideModalTarget}
-        rouletteVariant={snapshot.config.rouletteVariant}
+        rouletteVariant={guideModalRouletteVariant ?? snapshot.config.rouletteVariant}
         onClose={closeGuideModal}
         onSelectGame={
           !visit && !soloBusy

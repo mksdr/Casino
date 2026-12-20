@@ -197,7 +197,9 @@ export const GameInfoHeader: React.FC<GameInfoHeaderProps> = ({
       rouletteVariant={rouletteVariant}
       guideOpen={isGuideExpanded(gameType)}
       onToggleGuide={() => toggleGuideExpanded(gameType)}
-      onOpenModal={() => openGuideModal(gameType)}
+      onOpenModal={() =>
+        openGuideModal(gameType, gameType === 'roulette' ? rouletteVariant : undefined)
+      }
     />
   );
 };
