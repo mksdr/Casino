@@ -1,26 +1,19 @@
 import React from 'react';
 import { AlertTriangle, Award, RefreshCw, TrendingDown } from 'lucide-react';
-import { GameRoundRecord, Player } from '../adapters/types';
+import { Player } from '../adapters/types';
 
 interface BankruptcyModalProps {
   player: Player;
-  playerRounds: GameRoundRecord[];
   onSwitchVisitor: () => void;
 }
 
-export const BankruptcyModal: React.FC<BankruptcyModalProps> = ({
-  player,
-  playerRounds,
-  onSwitchVisitor,
-}) => {
+export const BankruptcyModal: React.FC<BankruptcyModalProps> = ({ player, onSwitchVisitor }) => {
   if (!player.isBankrupt) return null;
 
   const netProfit = player.balance - player.totalGranted;
-  const totalExpectedLoss = playerRounds.reduce((sum, r) => sum + r.theoreticalEv, 0);
+  const totalExpectedLoss = player.totalEv;
   const avgHouseEdge =
-    player.totalWagered > 0
-      ? (Math.abs(totalExpectedLoss) / player.totalWagered) * 100
-      : 2.7;
+    player.totalWagered > 0 ? (Math.abs(totalExpectedLoss) / player.totalWagered) * 100 : 2.7;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
@@ -73,9 +66,12 @@ export const BankruptcyModal: React.FC<BankruptcyModalProps> = ({
           </div>
           <p>
             지금까지 평균 하우스 엣지{' '}
-            <strong className="font-mono text-gold-200">{avgHouseEdge.toFixed(2)}%</strong>의 게임에 총{' '}
-            <strong className="font-mono text-white">{player.totalWagered.toLocaleString()}칩</strong>을
-            베팅했고, 이론적 기대 손실은{' '}
+            <strong className="font-mono text-gold-200">{avgHouseEdge.toFixed(2)}%</strong>의 게임에
+            총{' '}
+            <strong className="font-mono text-white">
+              {player.totalWagered.toLocaleString()}칩
+            </strong>
+            을 베팅했고, 이론적 기대 손실은{' '}
             <strong className="font-mono text-amber-300">
               {Math.round(totalExpectedLoss).toLocaleString()}칩
             </strong>

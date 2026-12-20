@@ -15,7 +15,7 @@ import {
 } from '../engine/slots';
 
 export const SlotsGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
   const [reels, setReels] = useState<[SlotSymbolId, SlotSymbolId, SlotSymbolId]>([
     'seven',
@@ -42,56 +42,44 @@ export const SlotsGame: React.FC = () => {
     if (isSpinning || !currentPlayer || currentPlayer.isBankrupt || effectiveWager <= 0) return;
 
     const betWager = effectiveWager;
-    const resolution = spinSlots(betWager);
-
-    setBanner(null);
-    const localSpinning: [boolean, boolean, boolean] = [true, true, true];
-    setSpinningReels([true, true, true]);
-    soundEngine.play('spin');
-
-    const randomSym = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)].id;
-    const cycleInterval = setInterval(() => {
-      setReels((prev) => [
-        localSpinning[0] ? randomSym() : prev[0],
-        localSpinning[1] ? randomSym() : prev[1],
-        localSpinning[2] ? randomSym() : prev[2],
-      ]);
-    }, 75);
-
-    // Stop reels sequentially for authentic suspense
-    await new Promise((r) => setTimeout(r, 520));
-    localSpinning[0] = false;
-    setSpinningReels([false, true, true]);
-    setReels((prev) => [resolution.reels[0], prev[1], prev[2]]);
-    soundEngine.play('tick');
-
-    await new Promise((r) => setTimeout(r, 420));
-    localSpinning[1] = false;
-    setSpinningReels([false, false, true]);
-    setReels((prev) => [resolution.reels[0], resolution.reels[1], prev[2]]);
-    soundEngine.play('tick');
-
-    // Extra suspense if first two reels match high symbol
-    const suspenseDelay = resolution.reels[0] === resolution.reels[1] ? 620 : 420;
-    await new Promise((r) => setTimeout(r, suspenseDelay));
-    localSpinning[2] = false;
-    clearInterval(cycleInterval);
-    setSpinningReels([false, false, false]);
-    setReels(resolution.reels);
-    soundEngine.play('tick');
-
     try {
-      await recordSoloRound({
-        gameType: 'slots',
-        wager: resolution.wager,
-        payout: resolution.payout,
-        houseEdge: resolution.houseEdge,
-        outcomeSummary: {
-          reels: resolution.reels,
-          multiplier: resolution.multiplier,
-          label: resolution.label,
-        },
-      });
+      setBanner(null);
+      const localSpinning: [boolean, boolean, boolean] = [true, true, true];
+      setSpinningReels([true, true, true]);
+      soundEngine.play('spin');
+
+      const resolution = (await playSolo({ kind: 'slots', wager: betWager }))!
+        .outcomeSummary as unknown as ReturnType<typeof spinSlots>;
+      const randomSym = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)].id;
+      const cycleInterval = setInterval(() => {
+        setReels((prev) => [
+          localSpinning[0] ? randomSym() : prev[0],
+          localSpinning[1] ? randomSym() : prev[1],
+          localSpinning[2] ? randomSym() : prev[2],
+        ]);
+      }, 75);
+
+      // Stop reels sequentially for authentic suspense
+      await new Promise((r) => setTimeout(r, 520));
+      localSpinning[0] = false;
+      setSpinningReels([false, true, true]);
+      setReels((prev) => [resolution.reels[0], prev[1], prev[2]]);
+      soundEngine.play('tick');
+
+      await new Promise((r) => setTimeout(r, 420));
+      localSpinning[1] = false;
+      setSpinningReels([false, false, true]);
+      setReels((prev) => [resolution.reels[0], resolution.reels[1], prev[2]]);
+      soundEngine.play('tick');
+
+      // Extra suspense if first two reels match high symbol
+      const suspenseDelay = resolution.reels[0] === resolution.reels[1] ? 620 : 420;
+      await new Promise((r) => setTimeout(r, suspenseDelay));
+      localSpinning[2] = false;
+      clearInterval(cycleInterval);
+      setSpinningReels([false, false, false]);
+      setReels(resolution.reels);
+      soundEngine.play('tick');
 
       if (resolution.netProfit > 0) {
         soundEngine.play(resolution.multiplier >= 15 ? 'jackpot' : 'win');
@@ -129,6 +117,7 @@ export const SlotsGame: React.FC = () => {
       prevWagerRef.current = resolution.wager;
       prevLostRef.current = resolution.netProfit < 0;
     } catch (err) {
+      setSpinningReels([false, false, false]);
       setBanner({
         text: err instanceof Error ? err.message : '정산 중 오류가 발생했습니다.',
         tone: 'loss',
@@ -170,7 +159,9 @@ export const SlotsGame: React.FC = () => {
                         : 'border-gold-500/60 scale-100'
                     }`}
                   >
-                    <span className={`text-5xl sm:text-6xl select-none ${spinning ? 'animate-bounce' : ''}`}>
+                    <span
+                      className={`text-5xl sm:text-6xl select-none ${spinning ? 'animate-bounce' : ''}`}
+                    >
                       {def.emoji}
                     </span>
                   </div>
@@ -202,7 +193,9 @@ export const SlotsGame: React.FC = () => {
             />
             <button
               type="button"
-              disabled={isSpinning || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
+              disabled={
+                isSpinning || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt
+              }
               onClick={handleSpin}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
             >
@@ -215,7 +208,9 @@ export const SlotsGame: React.FC = () => {
         {/* Transparent Weight & Paytable */}
         <div className="gold-card rounded-2xl p-5 lg:col-span-5 space-y-3">
           <div>
-            <h3 className="text-sm font-extrabold text-gold-200">투명 공개 배당표 &amp; 릴 가중치</h3>
+            <h3 className="text-sm font-extrabold text-gold-200">
+              투명 공개 배당표 &amp; 릴 가중치
+            </h3>
             <p className="text-[11px] text-[#a79e8d]">
               각 릴은 40칸으로 구성되며, 3릴 독립 확률의 곱으로 당첨률이 결정됩니다.
             </p>

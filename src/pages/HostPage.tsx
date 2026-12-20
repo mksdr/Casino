@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Coins,
@@ -21,17 +21,7 @@ import {
 } from '../adapters/types';
 import { LegalBanner } from '../components/LegalBanner';
 import { useCasino } from '../context/CasinoContext';
-import {
-  BaccaratBetTarget,
-  dealBaccaratHand,
-  evaluateBaccaratBet,
-} from '../engine/baccarat';
-import {
-  CRASH_HOUSE_EDGE,
-  evaluateCrashBet,
-  generateCrashPoint,
-  secondsForMultiplier,
-} from '../engine/crash';
+import { BaccaratBetTarget, dealBaccaratHand, evaluateBaccaratBet } from '../engine/baccarat';
 import { GAME_META } from '../engine/mathInsights';
 import {
   evaluateRouletteBets,
@@ -39,12 +29,7 @@ import {
   RouletteBetKind,
   spinRoulette,
 } from '../engine/roulette';
-import {
-  evaluateSicBoBets,
-  rollSicBo,
-  SicBoBet,
-  SicBoBetKind,
-} from '../engine/sicbo';
+import { evaluateSicBoBets, rollSicBo, SicBoBet, SicBoBetKind } from '../engine/sicbo';
 
 const GROUP_GAMES: GroupGameType[] = ['roulette', 'baccarat', 'crash', 'sicbo'];
 
@@ -55,14 +40,6 @@ export const HostPage: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const crashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (crashTimerRef.current) clearTimeout(crashTimerRef.current);
-    };
-  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,7 +94,9 @@ export const HostPage: React.FC = () => {
                 inputMode="numeric"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder={`기본 PIN: ${DEFAULT_LOCAL_HOST_PIN}`}
+                placeholder={
+                  backend.mode === 'local' ? `기본 PIN: ${DEFAULT_LOCAL_HOST_PIN}` : '호스트 PIN'
+                }
                 className="w-full rounded-xl border border-gold-500/30 bg-felt-950 px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-white outline-none focus:border-gold-400"
                 autoFocus
               />
@@ -153,17 +132,21 @@ export const HostPage: React.FC = () => {
   const handleRevealAndSettle = async () => {
     if (!activeGroup || !snapshot) return;
 
+    const saved = activeGroup.status === 'revealing' ? activeGroup.result : null;
     if (activeGroup.gameType === 'roulette') {
       const variant =
         (activeGroup.config?.rouletteVariant as RouletteVariant) ?? snapshot.config.rouletteVariant;
-      const outcome = spinRoulette(variant);
+      const outcome = saved
+        ? (saved as unknown as ReturnType<typeof spinRoulette>)
+        : spinRoulette(variant);
 
-      await backend.hostRevealGroupRound(
-        verifiedPin,
-        activeGroup.id,
-        { rouletteVariant: variant },
-        { pocket: outcome.pocket, color: outcome.color, variant },
-      );
+      if (!saved)
+        await backend.hostRevealGroupRound(
+          verifiedPin,
+          activeGroup.id,
+          { rouletteVariant: variant },
+          { pocket: outcome.pocket, color: outcome.color, variant },
+        );
 
       setTimeout(async () => {
         try {
@@ -202,9 +185,11 @@ export const HostPage: React.FC = () => {
     }
 
     if (activeGroup.gameType === 'baccarat') {
-      const hand = dealBaccaratHand();
+      const hand = saved
+        ? (saved as unknown as ReturnType<typeof dealBaccaratHand>)
+        : dealBaccaratHand();
       const handObj = hand as unknown as Record<string, unknown>;
-      await backend.hostRevealGroupRound(verifiedPin, activeGroup.id, {}, handObj);
+      if (!saved) await backend.hostRevealGroupRound(verifiedPin, activeGroup.id, {}, handObj);
 
       setTimeout(async () => {
         try {
@@ -240,9 +225,9 @@ export const HostPage: React.FC = () => {
     }
 
     if (activeGroup.gameType === 'sicbo') {
-      const outcome = rollSicBo();
+      const outcome = saved ? (saved as unknown as ReturnType<typeof rollSicBo>) : rollSicBo();
       const outcomeObj = outcome as unknown as Record<string, unknown>;
-      await backend.hostRevealGroupRound(verifiedPin, activeGroup.id, {}, outcomeObj);
+      if (!saved) await backend.hostRevealGroupRound(verifiedPin, activeGroup.id, {}, outcomeObj);
 
       setTimeout(async () => {
         try {
@@ -267,7 +252,9 @@ export const HostPage: React.FC = () => {
             };
           });
           await backend.hostSettleGroupRound(verifiedPin, activeGroup.id, outcomeObj, settlements);
-          setActionMsg(`✓ 다이사이 단체전 정산 완료! [${outcome.dice.join(', ')}] 합 ${outcome.sum}`);
+          setActionMsg(
+            `✓ 다이사이 단체전 정산 완료! [${outcome.dice.join(', ')}] 합 ${outcome.sum}`,
+          );
         } catch (err) {
           setActionMsg(`정산 오류: ${err instanceof Error ? err.message : '실패'}`);
         }
@@ -276,42 +263,7 @@ export const HostPage: React.FC = () => {
     }
 
     if (activeGroup.gameType === 'crash') {
-      // Keep crashPoint private in Host memory during revealing so participants can't peek it!
-      const crashPoint = generateCrashPoint();
-      const durationMs = Math.max(450, Math.round(secondsForMultiplier(crashPoint) * 1000));
-      const startedAtMs = Date.now();
-
-      await backend.hostRevealGroupRound(verifiedPin, activeGroup.id, { startedAtMs }, null);
-
-      if (crashTimerRef.current) clearTimeout(crashTimerRef.current);
-      crashTimerRef.current = setTimeout(async () => {
-        try {
-          const latest = await backend.getSnapshot();
-          const roundBets = latest.activeGroupBets.filter(
-            (b) => b.groupRoundId === activeGroup.id && !b.settled,
-          );
-          const settlements: GroupSettlementItem[] = roundBets.map((bet) => {
-            const res = evaluateCrashBet(bet.wager, crashPoint, bet.cashoutMultiplier ?? null);
-            return {
-              betId: bet.id,
-              playerId: bet.playerId,
-              wager: bet.wager,
-              payout: res.payout,
-              houseEdge: CRASH_HOUSE_EDGE,
-              outcomeSummary: { crashPoint, cashoutMultiplier: bet.cashoutMultiplier ?? null },
-            };
-          });
-          await backend.hostSettleGroupRound(
-            verifiedPin,
-            activeGroup.id,
-            { crashPoint },
-            settlements,
-          );
-          setActionMsg(`✓ 크래시 단체전 종료! 최종 크래시 지점: ${crashPoint.toFixed(2)}x`);
-        } catch (err) {
-          setActionMsg(`정산 오류: ${err instanceof Error ? err.message : '실패'}`);
-        }
-      }, durationMs);
+      if (!saved) await backend.hostRevealGroupRound(verifiedPin, activeGroup.id);
     }
   };
 
@@ -361,7 +313,9 @@ export const HostPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Radio className="h-5 w-5 text-gold-300" />
-                <h2 className="text-base font-extrabold text-gold-200">단체 동시 베팅 라운드 제어 (4종)</h2>
+                <h2 className="text-base font-extrabold text-gold-200">
+                  단체 동시 베팅 라운드 제어 (4종)
+                </h2>
               </div>
               {hasOpenGroup && activeGroup && (
                 <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
@@ -373,7 +327,8 @@ export const HostPage: React.FC = () => {
             {!hasOpenGroup ? (
               <div className="space-y-3">
                 <p className="text-xs text-[#bdb5a5]">
-                  단체전을 열면 모든 참가자 기기(`/`)에 베팅 창이 나타나고, 대형 전광판(`/display`)에 라이브 무대가 열립니다.
+                  단체전을 열면 모든 참가자 기기(`/`)에 베팅 창이 나타나고, 대형
+                  전광판(`/display`)에 라이브 무대가 열립니다.
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
                   {GROUP_GAMES.map((gId) => (
@@ -417,7 +372,8 @@ export const HostPage: React.FC = () => {
                           key={b.id}
                           className="rounded-full border border-gold-500/20 bg-felt-900 px-2.5 py-0.5 text-[11px] text-[#e5ded0]"
                         >
-                          {b.playerNickname}: {String(b.betPayload.label ?? '')} ({b.wager.toLocaleString()})
+                          {b.playerNickname}: {String(b.betPayload.label ?? '')} (
+                          {b.wager.toLocaleString()})
                           {b.cashoutMultiplier ? ` [${b.cashoutMultiplier.toFixed(2)}x 탈출]` : ''}
                         </span>
                       ))}
@@ -458,11 +414,24 @@ export const HostPage: React.FC = () => {
                       </button>
                     )}
 
+                    {activeGroup.status === 'revealing' &&
+                      activeGroup.result &&
+                      activeGroup.gameType !== 'crash' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="rounded-xl bg-gold-400 px-4 py-3 text-xs font-bold text-felt-950"
+                          onClick={() =>
+                            runHostAction('공개 결과로 정산 재시도', handleRevealAndSettle)
+                          }
+                        >
+                          정산 재시도
+                        </button>
+                      )}
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => {
-                        if (crashTimerRef.current) clearTimeout(crashTimerRef.current);
                         runHostAction('단체전 취소 및 원금 환불 완료', async () => {
                           await backend.hostCancelGroupRound(verifiedPin, activeGroup.id);
                         });
@@ -482,7 +451,9 @@ export const HostPage: React.FC = () => {
           <section className="gold-card rounded-2xl p-5 lg:col-span-5 space-y-4">
             <div className="flex items-center gap-2">
               <Sliders className="h-5 w-5 text-gold-300" />
-              <h2 className="text-base font-extrabold text-gold-200">수학 실험 규칙 &amp; 세션 설정</h2>
+              <h2 className="text-base font-extrabold text-gold-200">
+                수학 실험 규칙 &amp; 세션 설정
+              </h2>
             </div>
 
             {snapshot && (
@@ -529,9 +500,12 @@ export const HostPage: React.FC = () => {
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          runHostAction(`테이블 한도 ${limit.toLocaleString()}칩 설정`, async () => {
-                            await backend.hostUpdateConfig(verifiedPin, { tableLimit: limit });
-                          })
+                          runHostAction(
+                            `테이블 한도 ${limit.toLocaleString()}칩 설정`,
+                            async () => {
+                              await backend.hostUpdateConfig(verifiedPin, { tableLimit: limit });
+                            },
+                          )
                         }
                         className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
                           snapshot.config.tableLimit === limit
@@ -563,8 +537,7 @@ export const HostPage: React.FC = () => {
                     }}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-900/45"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    새 회차 세션 시작 (랭킹·통계 리셋)
+                    <RefreshCw className="h-3.5 w-3.5" />새 회차 세션 시작 (랭킹·통계 리셋)
                   </button>
                 </div>
               </div>
@@ -591,7 +564,7 @@ export const HostPage: React.FC = () => {
               <p className="text-xs text-[#9c9484]">현재 세션에 입장한 참가자가 없습니다.</p>
             ) : (
               snapshot!.players.map((p) => {
-                const net = p.balance - p.totalGranted;
+                const net = p.totalWon - p.totalWagered;
                 return (
                   <div
                     key={p.id}
@@ -612,7 +585,8 @@ export const HostPage: React.FC = () => {
                         )}
                       </div>
                       <p className="mt-1 font-mono text-xs text-[#b5ad9c]">
-                        보유 <strong className="text-gold-300">{p.balance.toLocaleString()}</strong> · 순수익{' '}
+                        보유 <strong className="text-gold-300">{p.balance.toLocaleString()}</strong>{' '}
+                        · 순수익{' '}
                         <span className={net >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
                           {net >= 0 ? `+${net.toLocaleString()}` : net.toLocaleString()}
                         </span>{' '}

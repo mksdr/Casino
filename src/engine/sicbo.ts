@@ -1,4 +1,4 @@
-import { randomInt } from './rng';
+import { randomInt } from './rng.ts';
 
 export type SicBoBetKind =
   | 'small' // sum 4..10, not triple (1:1)

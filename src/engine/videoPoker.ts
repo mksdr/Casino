@@ -1,4 +1,4 @@
-import { Card, createShuffledDeck, rankOrder } from './cards';
+import { type Card, createShuffledDeck, rankOrder } from './cards.ts';
 
 export type VideoPokerRankId =
   | 'royal_flush'

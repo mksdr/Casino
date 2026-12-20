@@ -1,4 +1,4 @@
-import { randomInt } from './rng';
+import { randomInt } from './rng.ts';
 
 export type SlotSymbolId = 'seven' | 'diamond' | 'bell' | 'clover' | 'lemon' | 'cherry';
 

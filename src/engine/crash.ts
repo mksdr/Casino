@@ -1,4 +1,4 @@
-import { randomFloat } from './rng';
+import { randomFloat } from './rng.ts';
 
 export const CRASH_HOUSE_EDGE = 0.03;
 export const CRASH_GROWTH_RATE = 0.068; // exp(0.068 * t) -> 2x around 10.2s, 5x around 23.7s

@@ -1,3 +1,5 @@
+import type { Action, Settlement } from '../engine/solo';
+import { generateId } from '../engine/rng';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   CasinoBackend,
@@ -11,7 +13,6 @@ import {
   PlaceGroupBetInput,
   Player,
   RouletteVariant,
-  SoloRoundInput,
 } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -34,6 +35,9 @@ function mapPlayer(row: any): Player {
     totalGranted: Number(row.total_granted),
     totalWagered: Number(row.total_wagered),
     totalWon: Number(row.total_won),
+    solo: row.solo_view,
+    version: Number(row.solo_version),
+    totalEv: Number(row.total_ev),
     roundsPlayed: Number(row.rounds_played),
     peakBalance: Number(row.peak_balance),
     isBankrupt: Boolean(row.is_bankrupt),
@@ -109,6 +113,7 @@ export class SupabaseAdapter implements CasinoBackend {
   private client: SupabaseClient;
   private listeners = new Set<(snapshot: CasinoSnapshot) => void>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshId = 0;
   private realtimeSetup = false;
 
   constructor(url: string, anonKey: string) {
@@ -124,24 +129,36 @@ export class SupabaseAdapter implements CasinoBackend {
     const triggerRefresh = () => {
       if (this.debounceTimer) clearTimeout(this.debounceTimer);
       this.debounceTimer = setTimeout(() => {
-        this.getSnapshot()
-          .then((snap) => this.listeners.forEach((fn) => fn(snap)))
-          .catch(() => {});
+        this.notifyListeners().catch(() => {});
       }, 90);
     };
 
     this.client
       .channel('grand_felt_realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'casino_config' }, triggerRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'casino_config' },
+        triggerRefresh,
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, triggerRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_rounds' }, triggerRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'group_rounds' },
+        triggerRefresh,
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_bets' }, triggerRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'game_rounds' }, triggerRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'game_rounds' },
+        triggerRefresh,
+      )
       .subscribe();
   }
 
   private async notifyListeners(): Promise<void> {
+    const id = ++this.refreshId;
     const snap = await this.getSnapshot();
+    if (id !== this.refreshId) return;
     this.listeners.forEach((fn) => fn(snap));
   }
 
@@ -189,9 +206,8 @@ export class SupabaseAdapter implements CasinoBackend {
         .select('*')
         .eq('group_round_id', activeGroupRound.id)
         .order('created_at', { ascending: true });
-      if (!betsRes.error && betsRes.data) {
-        activeGroupBets = betsRes.data.map(mapGroupBet);
-      }
+      if (betsRes.error || !betsRes.data) throw formatSupabaseError(betsRes.error);
+      activeGroupBets = betsRes.data.map(mapGroupBet);
     }
 
     return {
@@ -207,9 +223,7 @@ export class SupabaseAdapter implements CasinoBackend {
   public subscribe(listener: (snapshot: CasinoSnapshot) => void): () => void {
     this.ensureRealtime();
     this.listeners.add(listener);
-    this.getSnapshot()
-      .then((snap) => listener(snap))
-      .catch(() => {});
+
     return () => {
       this.listeners.delete(listener);
     };
@@ -225,19 +239,12 @@ export class SupabaseAdapter implements CasinoBackend {
       if (existing) return existing;
     }
 
+    const key = generateId();
     const { data, error } = await this.client
-      .from('players')
-      .insert({
-        session_id: snap.config.sessionId,
-        nickname: trimmed,
-        balance: snap.config.initialChips,
-        total_granted: snap.config.initialChips,
-        peak_balance: snap.config.initialChips,
-      })
-      .select('*')
-      .single();
-
+      .rpc('join_player', { p_name: trimmed, p_key: key })
+      .single<any>();
     if (error || !data) throw formatSupabaseError(error);
+    localStorage.setItem('grand_felt_key_' + data.id, key);
     await this.notifyListeners();
     return mapPlayer(data);
   }
@@ -252,29 +259,43 @@ export class SupabaseAdapter implements CasinoBackend {
     return mapPlayer(data);
   }
 
-  public async recordSoloRound(
-    input: SoloRoundInput,
-  ): Promise<{ player: Player; round: GameRoundRecord }> {
-    const { data, error } = await this.client.rpc('record_solo_round', {
-      p_player_id: input.playerId,
-      p_game_type: input.gameType,
-      p_wager: input.wager,
-      p_payout: input.payout,
-      p_house_edge: input.houseEdge,
-      p_outcome_summary: input.outcomeSummary,
-    });
-    if (error || !data) throw formatSupabaseError(error);
-    await this.notifyListeners();
-    return {
-      player: mapPlayer(data.player),
-      round: mapRound(data.round),
-    };
+  private key(id: string) {
+    const key = localStorage.getItem('grand_felt_key_' + id);
+    if (!key) throw new Error('참가자 키가 없습니다. 새 참가자로 입장해 주세요.');
+    return key;
   }
 
-  public async placeGroupBet(input: PlaceGroupBetInput): Promise<{ player: Player; bet: GroupBet }> {
+  public async playSolo(player: Player, action: Action): Promise<Settlement | null> {
+    const { data, error } = await this.client.functions.invoke('solo', {
+      body: {
+        playerId: player.id,
+        key: this.key(player.id),
+        version: player.version,
+        action,
+      },
+    });
+    if (error || !data) {
+      await this.notifyListeners().catch(() => {});
+      throw new Error('게임 진행에 실패했습니다. 연결과 잔액을 확인해 주세요.');
+    }
+    if (action.kind !== 'tick' || data.result) await this.notifyListeners().catch(() => {});
+    return data.result;
+  }
+
+  public async settleDueCrash(id: string) {
+    const { data, error } = await this.client.rpc('settle_due_crash', { p_id: id });
+    if (error) throw formatSupabaseError(error);
+    // null means another screen already closed or cancelled the round.
+    if (data !== false) await this.notifyListeners();
+  }
+
+  public async placeGroupBet(
+    input: PlaceGroupBetInput,
+  ): Promise<{ player: Player; bet: GroupBet }> {
     const { data, error } = await this.client.rpc('place_group_bet', {
       p_group_round_id: input.groupRoundId,
       p_player_id: input.playerId,
+      p_key: this.key(input.playerId),
       p_wager: input.wager,
       p_bet_payload: input.betPayload,
     });
@@ -289,12 +310,12 @@ export class SupabaseAdapter implements CasinoBackend {
   public async cashoutGroupCrash(
     groupRoundId: string,
     playerId: string,
-    multiplier: number,
+    _multiplier: number,
   ): Promise<GroupBet | null> {
     const { data, error } = await this.client.rpc('cashout_group_crash', {
       p_group_round_id: groupRoundId,
       p_player_id: playerId,
-      p_multiplier: Math.round(multiplier * 100) / 100,
+      p_key: this.key(playerId),
     });
     if (error) throw formatSupabaseError(error);
     if (!data) return null;

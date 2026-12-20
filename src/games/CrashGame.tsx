@@ -4,23 +4,20 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { MathInsightPanel } from '../components/MathInsightPanel';
 import { useCasino } from '../context/CasinoContext';
-import {
-  CRASH_HOUSE_EDGE,
-  evaluateCrashBet,
-  generateCrashPoint,
-  multiplierAtSeconds,
-} from '../engine/crash';
+import { evaluateCrashBet, multiplierAtSeconds, secondsForMultiplier } from '../engine/crash';
 import { detectMathToast } from '../engine/mathInsights';
 
 type CrashPhase = 'idle' | 'flying' | 'cashed_out' | 'crashed';
 
 export const CrashGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
   const [autoCashout, setAutoCashout] = useState<string>('2.00');
   const [useAuto, setUseAuto] = useState(false);
 
-  const [phase, setPhase] = useState<CrashPhase>('idle');
+  const flight = currentPlayer?.solo?.game === 'crash' ? currentPlayer.solo : null;
+  const [lastPhase, setPhase] = useState<CrashPhase>('idle');
+  const phase = flight ? 'flying' : lastPhase;
   const [currentMult, setCurrentMult] = useState(1.0);
   const [crashPoint, setCrashPoint] = useState<number | null>(null);
   const [cashedAt, setCashedAt] = useState<number | null>(null);
@@ -29,14 +26,6 @@ export const CrashGame: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const flightRef = useRef<{
-    startTime: number;
-    crashPoint: number;
-    wager: number;
-    autoTarget: number | null;
-    settled: boolean;
-  } | null>(null);
-
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
 
@@ -160,108 +149,83 @@ export const CrashGame: React.FC = () => {
       });
     }
 
-    try {
-      await recordSoloRound({
+    pushToast(
+      detectMathToast({
         gameType: 'crash',
         wager: betWager,
+        prevWager: prevWagerRef.current,
+        prevLost: prevLostRef.current,
+        tableLimit,
+        netProfit: res.netProfit,
         payout: res.payout,
-        houseEdge: CRASH_HOUSE_EDGE,
-        outcomeSummary: { crashPoint: cp, cashedOutAt: cashoutMult },
-      });
+        meta: { crashPoint: cp, cashedOutAt: cashoutMult ?? 0 },
+      }),
+    );
 
-      pushToast(
-        detectMathToast({
-          gameType: 'crash',
-          wager: betWager,
-          prevWager: prevWagerRef.current,
-          prevLost: prevLostRef.current,
-          tableLimit,
-          netProfit: res.netProfit,
-          payout: res.payout,
-          meta: { crashPoint: cp, cashedOutAt: cashoutMult ?? 0 },
-        }),
-      );
-
-      prevWagerRef.current = betWager;
-      prevLostRef.current = res.netProfit < 0;
-    } catch {
-      // handled silently
-    }
+    prevWagerRef.current = betWager;
+    prevLostRef.current = res.netProfit < 0;
   };
 
-  const handleLaunch = () => {
-    if (phase === 'flying' || !currentPlayer || currentPlayer.isBankrupt || effectiveWager <= 0) {
-      return;
-    }
-
-    const cp = generateCrashPoint();
-    const parsedAuto = useAuto ? Math.max(1.05, parseFloat(autoCashout) || 2.0) : null;
-    const betWager = effectiveWager;
-
-    setBanner(null);
-    setCrashPoint(null);
-    setCashedAt(null);
-    setCurrentMult(1.0);
-    setPhase('flying');
-    soundEngine.play('spin');
-
-    if (cp <= 1.0) {
-      // Instant 1.00x crash (3% house edge demonstration!)
-      drawCurve(0.05, 1.0, 'crashed');
-      finalizeRound(betWager, 1.0, null, 'crashed');
-      return;
-    }
-
-    const startTime = performance.now();
-    flightRef.current = {
-      startTime,
-      crashPoint: cp,
-      wager: betWager,
-      autoTarget: parsedAuto,
-      settled: false,
-    };
-
-    const tick = (now: number) => {
-      const f = flightRef.current;
-      if (!f || f.settled) return;
-
-      const elapsed = (now - f.startTime) / 1000;
-      const mult = multiplierAtSeconds(elapsed);
-
-      if (f.autoTarget && mult >= f.autoTarget && f.autoTarget <= f.crashPoint) {
-        f.settled = true;
-        setCurrentMult(f.autoTarget);
-        drawCurve(elapsed, f.autoTarget, 'cashed_out');
-        finalizeRound(f.wager, f.crashPoint, f.autoTarget, 'cashed_out');
-        return;
+  const run = async (kind: 'crash' | 'tick' | 'cashout') => {
+    try {
+      if (kind === 'crash') {
+        setBanner(null);
+        setPhase('idle');
+        setCurrentMult(1);
+        setCrashPoint(null);
+        setCashedAt(null);
+        soundEngine.play('spin');
       }
-
-      if (mult >= f.crashPoint) {
-        f.settled = true;
-        setCurrentMult(f.crashPoint);
-        drawCurve(elapsed, f.crashPoint, 'crashed');
-        finalizeRound(f.wager, f.crashPoint, null, 'crashed');
-        return;
-      }
-
-      setCurrentMult(mult);
-      drawCurve(elapsed, mult, 'flying');
+      const result = await playSolo(
+        kind === 'crash'
+          ? {
+              kind,
+              wager: effectiveWager,
+              auto: useAuto ? Math.max(1.05, Number(autoCashout) || 2) : null,
+            }
+          : { kind },
+      );
+      if (!result) return;
+      const cp = Number(result.outcomeSummary.crashPoint),
+        cashout = result.outcomeSummary.cashedOutAt as number | null;
+      const end = cashout ? 'cashed_out' : 'crashed';
+      setCurrentMult(cashout ?? cp);
+      drawCurve(secondsForMultiplier(cashout ?? cp), cashout ?? cp, end);
+      await finalizeRound(result.wager, cp, cashout, end);
+    } catch (err) {
+      setBanner({ text: String(err), tone: 'loss' });
+    }
+  };
+  useEffect(() => {
+    if (!flight) return;
+    const tick = () => {
+      const elapsed = Math.min(
+        secondsForMultiplier(500),
+        Math.max(0, (Date.now() - flight.started) / 1000),
+      );
+      const m = multiplierAtSeconds(elapsed);
+      setCurrentMult(m);
+      drawCurve(elapsed, m, 'flying');
       rafRef.current = requestAnimationFrame(tick);
     };
-
-    rafRef.current = requestAnimationFrame(tick);
-  };
-
-  const handleCashout = () => {
-    const f = flightRef.current;
-    if (!f || f.settled || phase !== 'flying') return;
-    const elapsed = (performance.now() - f.startTime) / 1000;
-    const mult = Math.max(1.01, Math.min(f.crashPoint, multiplierAtSeconds(elapsed)));
-    f.settled = true;
-    setCurrentMult(mult);
-    drawCurve(elapsed, mult, 'cashed_out');
-    finalizeRound(f.wager, f.crashPoint, mult, 'cashed_out');
-  };
+    tick();
+    let polling = false;
+    const timer = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        await run('tick');
+      } finally {
+        polling = false;
+      }
+    }, 450);
+    return () => {
+      clearInterval(timer);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [flight?.started, currentPlayer?.version]);
+  const handleLaunch = () => run('crash');
+  const handleCashout = () => run('cashout');
 
   return (
     <div className="space-y-4">
@@ -294,7 +258,12 @@ export const CrashGame: React.FC = () => {
           </div>
 
           <div className="relative overflow-hidden rounded-xl border border-gold-500/25 bg-felt-950/90">
-            <canvas ref={canvasRef} width={560} height={240} className="w-full h-56 sm:h-64 block" />
+            <canvas
+              ref={canvasRef}
+              width={560}
+              height={240}
+              className="w-full h-56 sm:h-64 block"
+            />
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p
@@ -339,7 +308,7 @@ export const CrashGame: React.FC = () => {
         <div className="gold-card rounded-2xl p-5 lg:col-span-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <ChipSelector
-              value={effectiveWager}
+              value={flight?.wager ?? effectiveWager}
               onChange={setWager}
               maxAllowed={maxAllowed}
               disabled={phase === 'flying'}
@@ -350,7 +319,7 @@ export const CrashGame: React.FC = () => {
                 <span>자동 캐시아웃 목표 배율</span>
                 <input
                   type="checkbox"
-                  checked={useAuto}
+                  checked={flight ? flight.auto !== null : useAuto}
                   disabled={phase === 'flying'}
                   onChange={(e) => setUseAuto(e.target.checked)}
                   className="h-4 w-4 accent-gold-400"
@@ -363,7 +332,7 @@ export const CrashGame: React.FC = () => {
                   min="1.05"
                   max="100"
                   disabled={!useAuto || phase === 'flying'}
-                  value={autoCashout}
+                  value={flight?.auto ?? autoCashout}
                   onChange={(e) => setAutoCashout(e.target.value)}
                   className="w-full rounded-lg border border-gold-500/30 bg-felt-900 px-3 py-2 font-mono text-sm text-white outline-none disabled:opacity-40"
                 />
@@ -395,7 +364,8 @@ export const CrashGame: React.FC = () => {
               className="w-full animate-pulse-gold inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-500 py-4 text-base font-extrabold text-felt-950 shadow-xl hover:brightness-110"
             >
               <TrendingUp className="h-5 w-5" />
-              지금 캐시아웃! ({Math.floor((flightRef.current?.wager ?? effectiveWager) * currentMult).toLocaleString()} 칩)
+              지금 캐시아웃! (
+              {Math.floor((flight?.wager ?? effectiveWager) * currentMult).toLocaleString()} 칩)
             </button>
           ) : (
             <button

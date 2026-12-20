@@ -1,11 +1,6 @@
+import type { Action, SoloView, Settlement } from '../engine/solo';
 export type GameType =
-  | 'roulette'
-  | 'baccarat'
-  | 'crash'
-  | 'sicbo'
-  | 'blackjack'
-  | 'slots'
-  | 'videopoker';
+  'roulette' | 'baccarat' | 'crash' | 'sicbo' | 'blackjack' | 'slots' | 'videopoker';
 
 export type GroupGameType = 'roulette' | 'baccarat' | 'crash' | 'sicbo';
 
@@ -29,6 +24,9 @@ export interface Player {
   totalGranted: number;
   totalWagered: number;
   totalWon: number;
+  solo: SoloView | null;
+  version: number;
+  totalEv: number;
   roundsPlayed: number;
   peakBalance: number;
   isBankrupt: boolean;
@@ -87,15 +85,6 @@ export interface CasinoSnapshot {
   activeGroupBets: GroupBet[];
 }
 
-export interface SoloRoundInput {
-  playerId: string;
-  gameType: GameType;
-  wager: number;
-  payout: number;
-  houseEdge: number;
-  outcomeSummary: Record<string, unknown>;
-}
-
 export interface PlaceGroupBetInput {
   groupRoundId: string;
   playerId: string;
@@ -120,9 +109,14 @@ export interface CasinoBackend {
   createOrResumePlayer(nickname: string, existingPlayerId?: string): Promise<Player>;
   getPlayer(playerId: string): Promise<Player | null>;
 
-  recordSoloRound(input: SoloRoundInput): Promise<{ player: Player; round: GameRoundRecord }>;
+  playSolo(player: Player, action: Action): Promise<Settlement | null>;
+  settleDueCrash(id: string): Promise<void>;
   placeGroupBet(input: PlaceGroupBetInput): Promise<{ player: Player; bet: GroupBet }>;
-  cashoutGroupCrash(groupRoundId: string, playerId: string, multiplier: number): Promise<GroupBet | null>;
+  cashoutGroupCrash(
+    groupRoundId: string,
+    playerId: string,
+    multiplier: number,
+  ): Promise<GroupBet | null>;
 
   verifyHostPin(pin: string): Promise<boolean>;
   hostGrantChips(pin: string, playerId: string, amount: number): Promise<Player>;

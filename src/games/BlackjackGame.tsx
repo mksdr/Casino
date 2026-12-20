@@ -6,13 +6,9 @@ import { MathInsightPanel } from '../components/MathInsightPanel';
 import { PlayingCard } from '../components/PlayingCard';
 import { useCasino } from '../context/CasinoContext';
 import {
-  BLACKJACK_HOUSE_EDGE,
   canSplitHand,
-  createBlackjackShoe,
   estimateBustProbabilityOnHit,
   evaluateBlackjackHand,
-  playDealerHand,
-  settleBlackjackHand,
 } from '../engine/blackjack';
 import { Card } from '../engine/cards';
 import { detectMathToast } from '../engine/mathInsights';
@@ -25,18 +21,22 @@ interface PlayerHandState {
   outcomeText?: string;
 }
 
-type BjPhase = 'idle' | 'playing' | 'settled';
-
 export const BlackjackGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
-  const [phase, setPhase] = useState<BjPhase>('idle');
-  const [dealerCards, setDealerCards] = useState<Card[]>([]);
-  const [hands, setHands] = useState<PlayerHandState[]>([]);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(null);
+  const pending = currentPlayer?.solo?.game === 'blackjack' ? currentPlayer.solo : null;
+  const phase = pending ? 'playing' : 'idle';
+  const [last, setLast] = useState<{ hands: PlayerHandState[]; dealer: Card[] }>({
+    hands: [],
+    dealer: [],
+  });
+  const hands = pending?.hands ?? last.hands;
+  const dealerCards = pending?.dealer ?? last.dealer;
+  const activeIdx = pending?.index ?? 0;
+  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
+    null,
+  );
 
-  const shoeRef = useRef<Card[]>(createBlackjackShoe());
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
 
@@ -45,214 +45,56 @@ export const BlackjackGame: React.FC = () => {
   const maxAllowed = Math.min(balance, tableLimit);
   const effectiveWager = Math.min(wager, maxAllowed);
 
-  const drawCard = (): Card => {
-    if (shoeRef.current.length < 30) {
-      shoeRef.current = createBlackjackShoe();
-    }
-    return shoeRef.current.pop()!;
-  };
-
-  const finishRound = async (finalHands: PlayerHandState[], rawDealer: Card[]) => {
-    const anyLive = finalHands.some((h) => !evaluateBlackjackHand(h.cards).isBust);
-    const allBusted = !anyLive;
-
-    // Even if all busted, simulate what dealer would have drawn to check player-first bust asymmetry
-    const revealedDealer = rawDealer.map((c) => ({ ...c, faceDown: false }));
-    const { dealerCards: playedDealer, shoe: remainingShoe } = playDealerHand(
-      revealedDealer,
-      shoeRef.current,
-    );
-    shoeRef.current = remainingShoe;
-
-    const shownDealer = allBusted ? revealedDealer : playedDealer;
-    setDealerCards(shownDealer);
-
-    let totalWager = 0;
-    let totalPayout = 0;
-    let hadNatural = false;
-    const annotatedHands = finalHands.map((h) => {
-      const res = settleBlackjackHand(h.cards, playedDealer, h.wager, h.isSplit);
-      totalWager += h.wager;
-      totalPayout += res.payout;
-      if (res.outcome === 'blackjack') hadNatural = true;
-      const labelMap = {
-        blackjack: '블랙잭 3:2!',
-        win: '승리',
-        push: '무승부',
-        lose: '패배',
-        bust: '버스트',
-      };
-      return { ...h, done: true, outcomeText: labelMap[res.outcome] };
-    });
-
-    setHands(annotatedHands);
-    setPhase('settled');
-
-    const netProfit = totalPayout - totalWager;
-    if (netProfit > 0) {
-      soundEngine.play(hadNatural ? 'jackpot' : 'win');
-      setBanner({ text: `승리! +${netProfit.toLocaleString()} 칩 획득`, tone: 'win' });
-    } else if (netProfit === 0) {
-      setBanner({ text: '푸시 (무승부) · 원금 반환', tone: 'neutral' });
-    } else {
-      soundEngine.play('loss');
-      setBanner({ text: `패배 · ${netProfit.toLocaleString()} 칩`, tone: 'loss' });
-    }
-
+  const activeHand = hands[activeIdx];
+  const canDouble = pending && activeHand?.cards.length === 2 && activeHand.wager <= balance;
+  const canSplit = canDouble && hands.length === 1 && canSplitHand(activeHand.cards);
+  const move = async (kind: 'blackjack' | 'hit' | 'stand' | 'double' | 'split') => {
     try {
-      await recordSoloRound({
-        gameType: 'blackjack',
-        wager: totalWager,
-        payout: totalPayout,
-        houseEdge: BLACKJACK_HOUSE_EDGE,
-        outcomeSummary: {
-          hands: annotatedHands.map((h) => ({
-            total: evaluateBlackjackHand(h.cards).total,
-            outcome: h.outcomeText,
-          })),
-          dealerTotal: evaluateBlackjackHand(playedDealer).total,
-        },
-      });
-
+      setBanner(null);
+      soundEngine.play('card');
+      const result = await playSolo(
+        kind === 'blackjack' ? { kind, wager: effectiveWager } : { kind },
+      );
+      if (!result) return;
+      const final = result.outcomeSummary as unknown as typeof last;
+      setLast(final);
+      const { wager, payout } = result;
+      const netProfit = payout - wager;
+      const blackjackNatural = final.hands.some(
+        (h) => !h.isSplit && evaluateBlackjackHand(h.cards).isBlackjack,
+      );
+      if (netProfit)
+        soundEngine.play(netProfit < 0 ? 'loss' : blackjackNatural ? 'jackpot' : 'win');
+      setBanner(
+        netProfit === 0
+          ? { text: '푸시 (무승부) · 원금 반환', tone: 'neutral' }
+          : {
+              text: (netProfit > 0 ? '승리! +' : '패배 · ') + netProfit.toLocaleString() + ' 칩',
+              tone: netProfit > 0 ? 'win' : 'loss',
+            },
+      );
       pushToast(
         detectMathToast({
           gameType: 'blackjack',
-          wager: totalWager,
+          wager,
+          payout,
+          netProfit,
+          tableLimit,
           prevWager: prevWagerRef.current,
           prevLost: prevLostRef.current,
-          tableLimit,
-          netProfit,
-          payout: totalPayout,
           meta: {
-            playerBusted: allBusted,
-            dealerWouldBust: evaluateBlackjackHand(playedDealer).isBust,
-            blackjackNatural: hadNatural,
+            blackjackNatural,
+            playerBusted: final.hands.every((h) => evaluateBlackjackHand(h.cards).isBust),
+            dealerWouldBust: evaluateBlackjackHand(final.dealer).isBust,
           },
         }),
       );
-
-      prevWagerRef.current = totalWager;
+      prevWagerRef.current = wager;
       prevLostRef.current = netProfit < 0;
     } catch (err) {
-      setBanner({
-        text: err instanceof Error ? err.message : '정산 중 오류가 발생했습니다.',
-        tone: 'loss',
-      });
+      setBanner({ text: String(err), tone: 'loss' });
     }
   };
-
-  const advanceOrFinish = (updatedHands: PlayerHandState[], currentIndex: number, rawDealer: Card[]) => {
-    const nextIdx = updatedHands.findIndex((h, idx) => idx > currentIndex && !h.done);
-    if (nextIdx >= 0) {
-      setHands(updatedHands);
-      setActiveIdx(nextIdx);
-    } else {
-      finishRound(updatedHands, rawDealer);
-    }
-  };
-
-  const handleDeal = () => {
-    if (phase === 'playing' || !currentPlayer || currentPlayer.isBankrupt || effectiveWager <= 0) {
-      return;
-    }
-
-    soundEngine.play('card');
-    const p1 = drawCard();
-    const d1 = drawCard();
-    const p2 = drawCard();
-    const d2 = { ...drawCard(), faceDown: true };
-
-    const initialHand: PlayerHandState = {
-      cards: [p1, p2],
-      wager: effectiveWager,
-      isSplit: false,
-      done: false,
-    };
-    const initialDealer = [d1, d2];
-
-    setBanner(null);
-    setDealerCards(initialDealer);
-    setHands([initialHand]);
-    setActiveIdx(0);
-
-    const pEval = evaluateBlackjackHand(initialHand.cards);
-    const dEval = evaluateBlackjackHand([d1, { ...d2, faceDown: false }]);
-
-    if (pEval.isBlackjack || dEval.isBlackjack) {
-      finishRound([initialHand], initialDealer);
-    } else {
-      setPhase('playing');
-    }
-  };
-
-  const handleHit = () => {
-    if (phase !== 'playing') return;
-    soundEngine.play('card');
-    const nextHands = hands.map((h, i) =>
-      i === activeIdx ? { ...h, cards: [...h.cards, drawCard()] } : h,
-    );
-    const ev = evaluateBlackjackHand(nextHands[activeIdx].cards);
-    if (ev.isBust || ev.total === 21) {
-      nextHands[activeIdx] = { ...nextHands[activeIdx], done: true };
-      advanceOrFinish(nextHands, activeIdx, dealerCards);
-    } else {
-      setHands(nextHands);
-    }
-  };
-
-  const handleStand = () => {
-    if (phase !== 'playing') return;
-    const nextHands = hands.map((h, i) => (i === activeIdx ? { ...h, done: true } : h));
-    advanceOrFinish(nextHands, activeIdx, dealerCards);
-  };
-
-  const totalCommittedWager = hands.reduce((s, h) => s + h.wager, 0);
-  const activeHand = hands[activeIdx];
-  const canDouble =
-    phase === 'playing' &&
-    activeHand &&
-    activeHand.cards.length === 2 &&
-    totalCommittedWager + activeHand.wager <= balance;
-  const canSplit =
-    phase === 'playing' &&
-    hands.length === 1 &&
-    activeHand &&
-    canSplitHand(activeHand.cards) &&
-    totalCommittedWager + activeHand.wager <= balance;
-
-  const handleDouble = () => {
-    if (!canDouble || !activeHand) return;
-    soundEngine.play('chip');
-    soundEngine.play('card');
-    const nextHands = hands.map((h, i) =>
-      i === activeIdx
-        ? { ...h, wager: h.wager * 2, cards: [...h.cards, drawCard()], done: true }
-        : h,
-    );
-    advanceOrFinish(nextHands, activeIdx, dealerCards);
-  };
-
-  const handleSplit = () => {
-    if (!canSplit || !activeHand) return;
-    soundEngine.play('chip');
-    soundEngine.play('card');
-    const [c1, c2] = activeHand.cards;
-    const hand1: PlayerHandState = {
-      cards: [c1, drawCard()],
-      wager: activeHand.wager,
-      isSplit: true,
-      done: false,
-    };
-    const hand2: PlayerHandState = {
-      cards: [c2, drawCard()],
-      wager: activeHand.wager,
-      isSplit: true,
-      done: false,
-    };
-    setHands([hand1, hand2]);
-    setActiveIdx(0);
-  };
-
   const dealerEval = evaluateBlackjackHand(dealerCards);
   const bustProb =
     phase === 'playing' && activeHand ? estimateBustProbabilityOnHit(activeHand.cards) : null;
@@ -360,7 +202,7 @@ export const BlackjackGame: React.FC = () => {
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <button
               type="button"
-              onClick={handleHit}
+              onClick={() => move('hit')}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 py-3.5 text-sm font-extrabold text-white shadow hover:brightness-110"
             >
               <PlusCircle className="h-4 w-4" />
@@ -368,7 +210,7 @@ export const BlackjackGame: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={handleStand}
+              onClick={() => move('stand')}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gold-400/50 bg-gold-500/20 py-3.5 text-sm font-extrabold text-gold-200 hover:bg-gold-500/30"
             >
               <Square className="h-4 w-4" />
@@ -377,7 +219,7 @@ export const BlackjackGame: React.FC = () => {
             <button
               type="button"
               disabled={!canDouble}
-              onClick={handleDouble}
+              onClick={() => move('double')}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 py-3.5 text-sm font-bold text-sky-200 hover:bg-sky-500/30 disabled:opacity-35"
             >
               더블다운 (2×)
@@ -385,7 +227,7 @@ export const BlackjackGame: React.FC = () => {
             <button
               type="button"
               disabled={!canSplit}
-              onClick={handleSplit}
+              onClick={() => move('split')}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-400/40 bg-purple-500/20 py-3.5 text-sm font-bold text-purple-200 hover:bg-purple-500/30 disabled:opacity-35"
             >
               <Layers className="h-4 w-4" />
@@ -394,15 +236,11 @@ export const BlackjackGame: React.FC = () => {
           </div>
         ) : (
           <>
-            <ChipSelector
-              value={effectiveWager}
-              onChange={setWager}
-              maxAllowed={maxAllowed}
-            />
+            <ChipSelector value={effectiveWager} onChange={setWager} maxAllowed={maxAllowed} />
             <button
               type="button"
               disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
-              onClick={handleDeal}
+              onClick={() => move('blackjack')}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3.5 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
             >
               <Sparkles className="h-4 w-4" />

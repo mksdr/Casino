@@ -1,10 +1,10 @@
+import type { Action, Settlement } from '../engine/solo';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   CasinoBackend,
   CasinoSnapshot,
   getCasinoBackend,
   Player,
-  SoloRoundInput,
   PlaceGroupBetInput,
 } from '../adapters';
 import { soundEngine } from '../audio/soundEngine';
@@ -26,9 +26,7 @@ interface CasinoContextValue {
   dismissToast: (id: string) => void;
   enterAsPlayer: (nickname: string) => Promise<Player>;
   switchNewVisitor: () => void;
-  recordSoloRound: (
-    input: Omit<SoloRoundInput, 'playerId'>,
-  ) => Promise<{ player: Player; round: import('../adapters').GameRoundRecord }>;
+  playSolo: (action: Action) => Promise<Settlement | null>;
   placeGroupBet: (
     input: Omit<PlaceGroupBetInput, 'playerId'>,
   ) => Promise<{ player: Player; bet: import('../adapters').GroupBet }>;
@@ -68,8 +66,10 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     let active = true;
+    let received = false;
     const unsub = backend.subscribe((snap) => {
       if (!active) return;
+      received = true;
       setSnapshot(snap);
       setLoading(false);
       setError(null);
@@ -78,12 +78,12 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     backend
       .getSnapshot()
       .then((snap) => {
-        if (!active) return;
+        if (!active || received) return;
         setSnapshot(snap);
         setLoading(false);
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || received) return;
         setError(err instanceof Error ? err.message : '데이터 연결에 실패했습니다.');
         setLoading(false);
       });
@@ -98,6 +98,12 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!snapshot || !playerId) return null;
     return snapshot.players.find((p) => p.id === playerId) ?? null;
   }, [snapshot, playerId]);
+
+  const wasBankrupt = React.useRef(false);
+  useEffect(() => {
+    if (currentPlayer?.isBankrupt && !wasBankrupt.current) soundEngine.play('bankrupt');
+    wasBankrupt.current = !!currentPlayer?.isBankrupt;
+  }, [currentPlayer?.isBankrupt]);
 
   const toggleMute = useCallback(() => {
     const next = soundEngine.toggleMute();
@@ -136,17 +142,34 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setPlayerId(null);
   }, []);
 
-  const recordSoloRound = useCallback(
-    async (input: Omit<SoloRoundInput, 'playerId'>) => {
-      if (!currentPlayer) throw new Error('먼저 닉네임을 입력해 입장해 주세요.');
-      const result = await backend.recordSoloRound({ ...input, playerId: currentPlayer.id });
-      if (result.player.isBankrupt) {
-        soundEngine.play('bankrupt');
-      }
-      return result;
+  const playSolo = useCallback(
+    async (action: Action) => {
+      if (!currentPlayer) throw new Error('먼저 입장해 주세요.');
+      return backend.playSolo(currentPlayer, action);
     },
     [backend, currentPlayer],
   );
+
+  const group = snapshot?.activeGroupRound;
+  const flyingId = group?.gameType === 'crash' && group.status === 'revealing' ? group.id : null;
+  useEffect(() => {
+    if (!flyingId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        await backend.settleDueCrash(flyingId);
+      } catch {
+        /* Retry while this round is still live. */
+      }
+      if (!stopped) timer = setTimeout(poll, 500);
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [backend, flyingId]);
 
   const placeGroupBet = useCallback(
     async (input: Omit<PlaceGroupBetInput, 'playerId'>) => {
@@ -161,7 +184,8 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const cashoutGroupCrash = useCallback(
     async (groupRoundId: string, multiplier: number) => {
       if (!currentPlayer) return;
-      await backend.cashoutGroupCrash(groupRoundId, currentPlayer.id, multiplier);
+      const bet = await backend.cashoutGroupCrash(groupRoundId, currentPlayer.id, multiplier);
+      if (!bet) return;
       soundEngine.play('win');
     },
     [backend, currentPlayer],
@@ -185,7 +209,7 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissToast,
     enterAsPlayer,
     switchNewVisitor,
-    recordSoloRound,
+    playSolo,
     placeGroupBet,
     cashoutGroupCrash,
     refreshSnapshot,

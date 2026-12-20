@@ -19,8 +19,18 @@ import {
 } from '../engine/roulette';
 
 const OUTSIDE_BETS: Array<{ kind: RouletteBetKind; label: string; odds: string; tone?: string }> = [
-  { kind: 'red', label: '빨강 RED', odds: '1:1', tone: 'bg-rose-800/80 border-rose-400/40 hover:bg-rose-700/85' },
-  { kind: 'black', label: '검정 BLACK', odds: '1:1', tone: 'bg-zinc-900/90 border-zinc-500/40 hover:bg-zinc-800' },
+  {
+    kind: 'red',
+    label: '빨강 RED',
+    odds: '1:1',
+    tone: 'bg-rose-800/80 border-rose-400/40 hover:bg-rose-700/85',
+  },
+  {
+    kind: 'black',
+    label: '검정 BLACK',
+    odds: '1:1',
+    tone: 'bg-zinc-900/90 border-zinc-500/40 hover:bg-zinc-800',
+  },
   { kind: 'even', label: '짝수 EVEN', odds: '1:1' },
   { kind: 'odd', label: '홀수 ODD', odds: '1:1' },
   { kind: 'low', label: '1 ~ 18', odds: '1:1' },
@@ -31,14 +41,18 @@ const OUTSIDE_BETS: Array<{ kind: RouletteBetKind; label: string; odds: string; 
 ];
 
 export const RouletteGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [localVariant, setLocalVariant] = useState<RouletteVariant | null>(null);
   const [chipAmount, setChipAmount] = useState(500);
   const [bets, setBets] = useState<RouletteBet[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [lastPocket, setLastPocket] = useState<RoulettePocket | null>(null);
-  const [history, setHistory] = useState<Array<{ pocket: RoulettePocket; color: RouletteColor }>>([]);
-  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(null);
+  const [history, setHistory] = useState<Array<{ pocket: RoulettePocket; color: RouletteColor }>>(
+    [],
+  );
+  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
+    null,
+  );
   const [showNumbers, setShowNumbers] = useState(false);
 
   const prevWagerRef = useRef<number | undefined>(undefined);
@@ -78,31 +92,22 @@ export const RouletteGame: React.FC = () => {
     if (totalBetAmount > balance || totalBetAmount > tableLimit) return;
 
     const activeBets = [...bets];
-    const outcome = spinRoulette(variant);
-    const resolution = evaluateRouletteBets(activeBets, outcome);
-
-    setSpinning(true);
-    setBanner(null);
-    setLastPocket(outcome.pocket);
-    soundEngine.play('spin');
-
-    await new Promise((resolve) => setTimeout(resolve, 3250));
-
     try {
-      await recordSoloRound({
-        gameType: 'roulette',
-        wager: resolution.totalWager,
-        payout: resolution.totalPayout,
-        houseEdge: resolution.houseEdge,
-        outcomeSummary: {
-          variant,
-          pocket: outcome.pocket,
-          color: outcome.color,
-          betsCount: activeBets.length,
-        },
-      });
+      setSpinning(true);
+      const outcome = (await playSolo({ kind: 'roulette', bets: activeBets, variant }))!
+        .outcomeSummary as unknown as ReturnType<typeof spinRoulette>;
+      const resolution = evaluateRouletteBets(activeBets, outcome);
 
-      const nextHistory = [{ pocket: outcome.pocket, color: outcome.color }, ...history].slice(0, 14);
+      setBanner(null);
+      setLastPocket(outcome.pocket);
+      soundEngine.play('spin');
+
+      await new Promise((resolve) => setTimeout(resolve, 3250));
+
+      const nextHistory = [{ pocket: outcome.pocket, color: outcome.color }, ...history].slice(
+        0,
+        14,
+      );
       setHistory(nextHistory);
 
       // Count consecutive red/black streak
@@ -210,7 +215,12 @@ export const RouletteGame: React.FC = () => {
             </div>
           </div>
 
-          <RouletteWheel variant={variant} targetPocket={lastPocket} spinning={spinning} size={250} />
+          <RouletteWheel
+            variant={variant}
+            targetPocket={lastPocket}
+            spinning={spinning}
+            size={250}
+          />
 
           {banner && (
             <div
@@ -355,7 +365,8 @@ export const RouletteGame: React.FC = () => {
                 )}
               </div>
               <span className="font-mono text-sm font-bold text-gold-300 tabular-nums">
-                합계 {totalBetAmount.toLocaleString()} / {Math.min(balance, tableLimit).toLocaleString()}
+                합계 {totalBetAmount.toLocaleString()} /{' '}
+                {Math.min(balance, tableLimit).toLocaleString()}
               </span>
             </div>
 
@@ -371,14 +382,15 @@ export const RouletteGame: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={spinning || bets.length === 0 || !currentPlayer || currentPlayer.isBankrupt}
+                disabled={
+                  spinning || bets.length === 0 || !currentPlayer || currentPlayer.isBankrupt
+                }
                 onClick={handleSpin}
                 className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 px-5 py-3 text-sm font-extrabold text-felt-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {spinning ? (
                   <>
-                    <RotateCcw className="h-4 w-4 animate-spin" />
-                    휠 회전 중...
+                    <RotateCcw className="h-4 w-4 animate-spin" />휠 회전 중...
                   </>
                 ) : (
                   <>

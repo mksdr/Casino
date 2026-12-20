@@ -4,7 +4,9 @@
 -- 기본 호스트 PIN: '2026' (아래 casino_secrets의 pin_hash를 변경해 커스터마이징 가능)
 -- ============================================================================
 
-create extension if not exists pgcrypto;
+begin;
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
 
 -- 1. 비공개 호스트 PIN 저장 테이블 (클라이언트 anon 조회 원천 차단)
 create table if not exists public.casino_secrets (
@@ -14,7 +16,7 @@ create table if not exists public.casino_secrets (
 );
 
 insert into public.casino_secrets (id, host_pin_hash)
-values (1, encode(digest('2026', 'sha256'), 'hex'))
+values (1, encode(extensions.digest('2026', 'sha256'), 'hex'))
 on conflict (id) do nothing;
 
 -- 2. 공개 카지노 전역 설정 테이블
@@ -115,11 +117,11 @@ alter table public.game_rounds enable row level security;
 drop policy if exists "config_select_all" on public.casino_config;
 create policy "config_select_all" on public.casino_config for select using (true);
 
--- players: 누구나 조회/생성 가능, 잔고 갱신은 전용 RPC/업데이트 허용
+-- players: 공개 조회, 참가자 생성과 잔고 갱신은 전용 RPC만 허용
 drop policy if exists "players_select_all" on public.players;
+grant select on casino_config,players,group_rounds,group_bets,game_rounds to anon,authenticated;
 create policy "players_select_all" on public.players for select using (true);
 drop policy if exists "players_insert_all" on public.players;
-create policy "players_insert_all" on public.players for insert with check (true);
 
 -- group_rounds: 누구나 조회 가능, 생성/변경은 호스트 RPC만 허용
 drop policy if exists "group_rounds_select_all" on public.group_rounds;
@@ -146,7 +148,7 @@ declare
   v_hash text;
 begin
   select host_pin_hash into v_hash from public.casino_secrets where id = 1;
-  if v_hash is null or encode(digest(coalesce(p_pin, ''), 'sha256'), 'hex') <> v_hash then
+  if v_hash is null or encode(extensions.digest(coalesce(p_pin, ''), 'sha256'), 'hex') <> v_hash then
     raise exception 'INVALID_HOST_PIN';
   end if;
 end;
@@ -155,73 +157,111 @@ $$;
 -- ============================================================================
 -- 공개 플레이어 RPC (원자적 잔고 차감·정산 및 파산 처리)
 -- ============================================================================
-create or replace function public.record_solo_round(
-  p_player_id uuid,
-  p_game_type text,
-  p_wager integer,
-  p_payout integer,
-  p_house_edge numeric,
-  p_outcome_summary jsonb default '{}'::jsonb
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_player public.players%rowtype;
-  v_round public.game_rounds%rowtype;
-  v_new_balance integer;
-  v_net integer;
-  v_ev numeric;
-  v_bankrupt boolean;
+-- The browser holds a random per-player capability. Only its digest is stored.
+alter table public.players add column if not exists solo_view jsonb;
+alter table public.players add column if not exists solo_version bigint not null default 0;
+alter table public.players add column if not exists total_ev numeric not null default 0;
+update public.players p set total_ev = (select coalesce(sum(theoretical_ev),0)
+  from public.game_rounds where player_id=p.id);
+
+create table if not exists public.player_private (
+  player_id uuid primary key references public.players on delete cascade,
+  key_hash bytea not null,
+  pending jsonb
+);
+alter table public.player_private enable row level security;
+revoke all on public.player_private from public, anon, authenticated;
+
+create table if not exists public.crash_private (
+  round_id uuid primary key references public.group_rounds on delete cascade,
+  point numeric not null, deadline timestamptz not null
+);
+alter table public.crash_private enable row level security;
+revoke all on public.crash_private from public, anon, authenticated;
+
+drop function if exists public.record_solo_round(uuid,text,integer,integer,numeric,jsonb);
+drop function if exists public.place_group_bet(uuid,uuid,integer,jsonb);
+drop function if exists public.cashout_group_crash(uuid,uuid,numeric);
+
+create or replace function public.join_player(p_name text,p_key uuid)
+returns public.players language plpgsql security definer set search_path=public as $$
+declare p public.players;
 begin
-  if p_wager <= 0 or p_payout < 0 then
-    raise exception 'INVALID_AMOUNT';
+  insert into public.players(session_id,nickname,balance,total_granted,peak_balance)
+  select session_id,trim(p_name),initial_chips,initial_chips,initial_chips from casino_config where id=1
+  returning * into p;
+  insert into player_private(player_id,key_hash) values(p.id,extensions.digest(p_key::text,'sha256'));
+  return p;
+end $$;
+
+create or replace function public._check_player(p_id uuid,p_key uuid)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+  if not exists(select from player_private k join players p on p.id=k.player_id
+     join casino_config c on c.session_id=p.session_id
+     where k.player_id=p_id and k.key_hash=extensions.digest(p_key::text,'sha256'))
+  then raise exception 'INVALID_PLAYER'; end if;
+end $$;
+
+-- Only the trusted game engine may read cards or commit transitions.
+create or replace function public.read_solo(p_id uuid,p_key uuid,p_version bigint)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare data jsonb;
+begin
+  perform _check_player(p_id,p_key);
+  select jsonb_build_object('pending',k.pending,'limit',c.table_limit,
+    'now',floor(extract(epoch from clock_timestamp())*1000))
+  into data from player_private k join players p on k.player_id=p.id
+    join casino_config c on c.session_id=p.session_id
+    where p.id=p_id and p.solo_version=p_version;
+  if not found then raise exception 'STALE_ROUND'; end if;
+  return data;
+end $$;
+revoke execute on function public.read_solo from public,anon,authenticated;
+grant execute on function public.read_solo to service_role;
+
+create or replace function public.apply_solo(p_id uuid,p_key uuid,p_version bigint,p_change jsonb)
+returns void language plpgsql security definer set search_path=public as $$
+declare
+  p players;
+  next_state jsonb := nullif(p_change->'pending','null'::jsonb);
+  r jsonb := nullif(p_change->'result','null'::jsonb);
+  debit integer := (p_change->>'debit')::integer;
+  w integer := coalesce((r->>'wager')::integer,0);
+  paid integer := coalesce((r->>'payout')::integer,0);
+  edge numeric := (r->>'houseEdge')::numeric;
+  ev numeric(12,4) := coalesce(-w*edge,0);
+  broke boolean;
+begin
+  select * into strict p from players where id=p_id for update;
+  perform _check_player(p_id,p_key);
+  if p_version is distinct from p.solo_version then raise exception 'STALE_ROUND'; end if;
+  if debit<0 or p.balance<debit or (p.solo_view is null and
+     (p.is_bankrupt or debit>(select table_limit from casino_config where id=1)))
+    then raise exception 'INSUFFICIENT_CHIPS'; end if;
+  update player_private set pending=next_state where player_id=p_id;
+  broke := r is not null and p.balance-debit+paid=0 and not exists
+    (select from group_bets where player_id=p_id and not settled);
+  update players set balance=balance-debit+paid,solo_view=next_state->'view',
+    solo_version=solo_version+1,total_wagered=total_wagered+w,total_won=total_won+paid,
+    peak_balance=greatest(peak_balance,balance-debit+paid),total_ev=total_ev+ev,
+    rounds_played=rounds_played+(r is not null)::int,is_bankrupt=broke,
+    bankrupt_count=bankrupt_count+broke::int,last_seen_at=now()
+  where id=p_id;
+  if r is not null then
+    insert into game_rounds(session_id,player_id,player_nickname,game_type,mode,
+      wager,payout,net_profit,theoretical_ev,house_edge,outcome_summary)
+    values(p.session_id,p_id,p.nickname,r->>'gameType','solo',w,paid,paid-w,ev,edge,r->'outcomeSummary');
   end if;
+end $$;
+revoke execute on function public.apply_solo from public,anon,authenticated;
+grant execute on function public.apply_solo to service_role;
 
-  select * into v_player from public.players where id = p_player_id for update;
-  if not found then
-    raise exception 'PLAYER_NOT_FOUND';
-  end if;
-  if v_player.is_bankrupt or v_player.balance < p_wager then
-    raise exception 'INSUFFICIENT_CHIPS';
-  end if;
-
-  v_net := p_payout - p_wager;
-  v_new_balance := v_player.balance + v_net;
-  v_bankrupt := (v_new_balance <= 0);
-  v_ev := -(p_wager * p_house_edge);
-
-  update public.players
-  set
-    balance = greatest(0, v_new_balance),
-    total_wagered = total_wagered + p_wager,
-    total_won = total_won + p_payout,
-    rounds_played = rounds_played + 1,
-    peak_balance = greatest(peak_balance, v_new_balance),
-    is_bankrupt = v_bankrupt,
-    bankrupt_count = case when v_bankrupt and not is_bankrupt then bankrupt_count + 1 else bankrupt_count end,
-    last_seen_at = now()
-  where id = p_player_id
-  returning * into v_player;
-
-  insert into public.game_rounds (
-    session_id, player_id, player_nickname, game_type, mode,
-    wager, payout, net_profit, theoretical_ev, house_edge, outcome_summary
-  ) values (
-    v_player.session_id, v_player.id, v_player.nickname, p_game_type, 'solo',
-    p_wager, p_payout, v_net, v_ev, p_house_edge, coalesce(p_outcome_summary, '{}'::jsonb)
-  )
-  returning * into v_round;
-
-  return jsonb_build_object('player', to_jsonb(v_player), 'round', to_jsonb(v_round));
-end;
-$$;
 
 create or replace function public.place_group_bet(
   p_group_round_id uuid,
   p_player_id uuid,
+  p_key uuid,
   p_wager integer,
   p_bet_payload jsonb default '{}'::jsonb
 )
@@ -235,6 +275,7 @@ declare
   v_player public.players%rowtype;
   v_bet public.group_bets%rowtype;
 begin
+  perform _check_player(p_player_id,p_key);
   if p_wager <= 0 then
     raise exception 'INVALID_AMOUNT';
   end if;
@@ -252,6 +293,11 @@ begin
     raise exception 'INSUFFICIENT_CHIPS';
   end if;
 
+  if v_player.session_id<>v_gr.session_id or
+    p_wager+(select coalesce(sum(wager),0) from group_bets where group_round_id=v_gr.id and player_id=p_player_id)
+      >(select table_limit from casino_config where id=1)
+    or (v_gr.game_type='crash' and exists(select from group_bets where group_round_id=v_gr.id and player_id=p_player_id))
+  then raise exception 'INVALID_BET'; end if;
   update public.players
   set balance = balance - p_wager, last_seen_at = now()
   where id = p_player_id
@@ -271,7 +317,7 @@ $$;
 create or replace function public.cashout_group_crash(
   p_group_round_id uuid,
   p_player_id uuid,
-  p_multiplier numeric
+  p_key uuid
 )
 returns jsonb
 language plpgsql
@@ -282,15 +328,17 @@ declare
   v_gr public.group_rounds%rowtype;
   v_bet public.group_bets%rowtype;
 begin
-  select * into v_gr from public.group_rounds where id = p_group_round_id;
+  perform _check_player(p_player_id,p_key);
+  select * into v_gr from public.group_rounds where id = p_group_round_id for update;
   if not found or v_gr.game_type <> 'crash' or v_gr.status <> 'revealing' then
     return null;
   end if;
 
   update public.group_bets
-  set cashout_multiplier = p_multiplier
+  set cashout_multiplier = greatest(1.01,round(exp(0.068*(extract(epoch from clock_timestamp())-(v_gr.config->>'startedAtMs')::numeric/1000)),2))
   where group_round_id = p_group_round_id
     and player_id = p_player_id
+    and exists(select from crash_private where round_id=v_gr.id and clock_timestamp()<deadline)
     and cashout_multiplier is null
     and settled = false
   returning * into v_bet;
@@ -315,7 +363,7 @@ declare
   v_hash text;
 begin
   select host_pin_hash into v_hash from public.casino_secrets where id = 1;
-  return v_hash is not null and encode(digest(coalesce(p_pin, ''), 'sha256'), 'hex') = v_hash;
+  return v_hash is not null and encode(extensions.digest(coalesce(p_pin, ''), 'sha256'), 'hex') = v_hash;
 end;
 $$;
 
@@ -419,12 +467,9 @@ declare
   v_gr public.group_rounds%rowtype;
 begin
   perform public._assert_host_pin(p_pin);
-  select * into v_cfg from public.casino_config where id = 1;
-
-  -- 기존 미정산 라운드가 있다면 강제 정리
-  update public.group_rounds
-  set status = 'settled', settled_at = now()
-  where session_id = v_cfg.session_id and status <> 'settled';
+  select * into v_cfg from public.casino_config where id = 1 for update;
+  if exists(select from group_rounds where session_id=v_cfg.session_id and status<>'settled')
+    then raise exception 'ROUND_IN_PROGRESS'; end if;
 
   insert into public.group_rounds (session_id, game_type, status, config)
   values (v_cfg.session_id, p_game_type, 'betting', coalesce(p_config, '{}'::jsonb))
@@ -451,6 +496,16 @@ declare
 begin
   perform public._assert_host_pin(p_pin);
 
+  select * into strict v_gr from group_rounds where id=p_round_id for update;
+  if v_gr.status not in ('betting','locked') or p_next_status not in ('locked','revealing')
+    then raise exception 'INVALID_TRANSITION'; end if;
+  if v_gr.game_type='crash' and p_next_status='revealing' then
+    insert into crash_private(round_id,point,deadline)
+      select p_round_id,m,clock_timestamp()+make_interval(secs=>ln(m)/0.068)
+      from (select least(500,greatest(1,trunc((0.97/(1-random()))::numeric,2))) m) t;
+    p_config_patch:=jsonb_build_object('startedAtMs',floor(extract(epoch from clock_timestamp())*1000));
+    p_result:=null;
+  end if;
   update public.group_rounds
   set
     status = p_next_status,
@@ -468,8 +523,7 @@ begin
 end;
 $$;
 
-create or replace function public.host_settle_group_round(
-  p_pin text,
+create or replace function public._settle_group(
   p_round_id uuid,
   p_result jsonb,
   p_settlements jsonb
@@ -492,14 +546,13 @@ declare
   v_new_balance integer;
   v_bankrupt boolean;
 begin
-  perform public._assert_host_pin(p_pin);
-
   select * into v_gr from public.group_rounds where id = p_round_id for update;
   if not found then
     raise exception 'GROUP_ROUND_NOT_FOUND';
   end if;
 
   if v_gr.status <> 'settled' then
+    if v_gr.status <> 'revealing' then raise exception 'INVALID_TRANSITION'; end if;
     for v_item in select * from jsonb_array_elements(coalesce(p_settlements, '[]'::jsonb))
     loop
       v_bet_id := (v_item->>'betId')::uuid;
@@ -511,18 +564,22 @@ begin
 
       update public.group_bets
       set payout = v_payout, settled = true
-      where id = v_bet_id and settled = false;
+      where id = v_bet_id and group_round_id=p_round_id and player_id=v_player_id
+        and wager=v_wager and settled = false;
+      if not found then raise exception 'INVALID_SETTLEMENT'; end if;
 
       if found then
         select * into v_player from public.players where id = v_player_id for update;
         if found then
           v_new_balance := v_player.balance + v_payout;
-          v_bankrupt := (v_new_balance <= 0);
+          v_bankrupt := v_new_balance<=0 and v_player.solo_view is null and not exists
+            (select from group_bets where player_id=v_player_id and not settled);
 
           update public.players
           set
             balance = greatest(0, v_new_balance),
             total_wagered = total_wagered + v_wager,
+            total_ev = total_ev - round(v_wager*v_house_edge,4),
             total_won = total_won + v_payout,
             rounds_played = rounds_played + 1,
             peak_balance = greatest(peak_balance, v_new_balance),
@@ -543,6 +600,8 @@ begin
       end if;
     end loop;
 
+    if exists(select from group_bets where group_round_id=p_round_id and not settled)
+      then raise exception 'INCOMPLETE_SETTLEMENT'; end if;
     update public.group_rounds
     set status = 'settled', result = p_result, settled_at = now()
     where id = p_round_id
@@ -552,6 +611,34 @@ begin
   return to_jsonb(v_gr);
 end;
 $$;
+
+revoke execute on function public._settle_group from public,anon,authenticated;
+
+create or replace function public.host_settle_group_round(
+  p_pin text,p_round_id uuid,p_result jsonb,p_settlements jsonb
+) returns jsonb language plpgsql security definer set search_path=public as $$
+begin
+  perform _assert_host_pin(p_pin);
+  if exists(select from group_rounds where id=p_round_id and game_type='crash')
+    then raise exception 'USE_CRASH_SETTLEMENT'; end if;
+  return _settle_group(p_round_id,p_result,p_settlements);
+end $$;
+
+create or replace function public.settle_due_crash(p_id uuid)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare m numeric; items jsonb;
+begin
+  perform 1 from group_rounds where id=p_id and status='revealing' and game_type='crash' for update;
+  if not found then return null; end if;
+  select point into m from crash_private where round_id=p_id and deadline<=clock_timestamp();
+  if not found then return false; end if;
+  select jsonb_agg(jsonb_build_object('betId',id,'playerId',player_id,'wager',wager,
+    'payout',case when cashout_multiplier between 1.01 and m then floor(wager*cashout_multiplier) else 0 end,
+    'houseEdge',0.03,'outcomeSummary',jsonb_build_object('crashPoint',m,'cashoutMultiplier',cashout_multiplier)))
+    into items from group_bets where group_round_id=p_id and not settled;
+  perform _settle_group(p_id,jsonb_build_object('crashPoint',m),items);
+  return true;
+end $$;
 
 create or replace function public.host_cancel_group_round(
   p_pin text,
@@ -567,6 +654,8 @@ declare
 begin
   perform public._assert_host_pin(p_pin);
 
+  perform 1 from group_rounds where id=p_round_id and status<>'settled' for update;
+  if not found then raise exception 'INVALID_TRANSITION'; end if;
   -- 미정산 베팅 원금 환불
   for v_bet in
     select * from public.group_bets where group_round_id = p_round_id and settled = false
@@ -608,3 +697,5 @@ begin
   alter publication supabase_realtime add table public.game_rounds;
 exception when duplicate_object then null;
 end $$;
+
+commit;

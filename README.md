@@ -56,15 +56,30 @@ pnpm build
    - 기본 호스트 PIN은 `2026`입니다. 변경하려면 SQL Editor에서 아래 쿼리를 실행하세요:
      ```sql
      update public.casino_secrets
-     set host_pin_hash = encode(digest('원하는4자리PIN', 'sha256'), 'hex')
+     set host_pin_hash = encode(extensions.digest('원하는4자리PIN', 'sha256'), 'hex')
      where id = 1;
      ```
-3. 프로젝트 루트에 `.env` 파일을 생성하고 Supabase Project URL과 `anon` public key를 입력합니다 (`.env.example` 참고):
+3. 프로젝트 루트에서 Supabase CLI로 개인전 서버 함수를 배포합니다. 함수가 공유하는 `src/engine/solo.ts`와 관련 게임 엔진이 바뀌면 다시 배포하세요.
+
+   ```powershell
+   supabase functions deploy solo --project-ref YOUR_PROJECT_REF
+   ```
+
+   함수는 서버 환경의 `SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY`를 사용합니다. 서비스 역할 키는 브라우저나 Vite 환경 변수에 넣지 마세요.
+4. 프로젝트 루트에 `.env` 파일을 생성하고 Supabase Project URL과 `anon` public key를 입력합니다 (`.env.example` 참고):
    ```env
    VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
    VITE_SUPABASE_ANON_KEY=YOUR_ANON_KEY
    ```
-4. 앱을 다시 시작하면 우측 상단 배지가 `ONLINE` / `Supabase 실시간`으로 자동 전환됩니다.
+5. 앱을 다시 시작하면 우측 상단 배지가 `ONLINE` / `Supabase 실시간`으로 자동 전환됩니다.
+
+### 기존 설치 업데이트 및 검증
+
+- 진행 중인 단체전을 정산하거나 환불한 후 스키마를 다시 적용하고 서버 함수와 웹 앱을 함께 업데이트합니다. 기존 온라인 참가자는 개인 키가 없어 새 참가자로 입장해야 합니다. 기존 기록은 남습니다. 공개 행사 전에는 기본 PIN을 변경하세요.
+- 온라인 모드는 참가자별 무작위 키를 해당 브라우저에 저장합니다. 브라우저 데이터를 삭제하면 기존 참가자에 대한 조작 권한이 사라집니다. 로컬 모드는 동일 브라우저 시연용이며 저장소를 직접 수정할 수 있습니다.
+- 블랙잭, 비디오 포커, 크래시는 시작 시 칩을 차감합니다. 같은 브라우저에서 다시 열면 진행 중인 판이 복구됩니다. 단체 크래시는 접속 중인 화면에서 종료 여부를 확인하고, 모두 닫혔다면 다음 접속 시 원래 종료 시각을 기준으로 정산합니다. 다른 단체전의 조회가 실패하면 호스트가 **정산 재시도**로 공개된 결과를 그대로 사용할 수 있습니다.
+- 누적 통계는 전체 회차를 기준으로 하며 그래프는 최근 300판의 구간을 표시합니다. 이전 로컬 버전에서 이미 삭제된 기록의 기대 손실은 복원할 수 없습니다.
+- Vitest는 `pnpm test`로 실행합니다. SQL 회귀 검증은 별도 테스트 DB에 스키마를 적용하고 [regression.sql](./supabase/regression.sql)을 소유자 권한으로 실행합니다. 테스트 트랜잭션은 마지막에 롤백됩니다.
 
 ---
 

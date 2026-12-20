@@ -21,11 +21,16 @@ const MAIN_BETS: Array<{ kind: SicBoBetKind; label: string; desc: string; odds: 
   { kind: 'big', label: '대 BIG', desc: '합 11~17 (트리플 제외)', odds: '1:1 · HE 2.78%' },
   { kind: 'odd', label: '홀 ODD', desc: '홀수 합 (트리플 제외)', odds: '1:1 · HE 2.78%' },
   { kind: 'even', label: '짝 EVEN', desc: '짝수 합 (트리플 제외)', odds: '1:1 · HE 2.78%' },
-  { kind: 'any_triple', label: '임의 트리플', desc: '111 ~ 666 모두 적중', odds: '30:1 · HE 13.89%' },
+  {
+    kind: 'any_triple',
+    label: '임의 트리플',
+    desc: '111 ~ 666 모두 적중',
+    odds: '30:1 · HE 13.89%',
+  },
 ];
 
 export const SicBoGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [chipAmount, setChipAmount] = useState(500);
   const [bets, setBets] = useState<SicBoBet[]>([]);
   const [rolling, setRolling] = useState(false);
@@ -69,28 +74,17 @@ export const SicBoGame: React.FC = () => {
     setBanner(null);
     soundEngine.play('dice');
 
-    // Quick visual tumble
-    for (let i = 0; i < 4; i++) {
-      setOutcome(rollSicBo());
-      await new Promise((r) => setTimeout(r, 140));
-    }
-
-    const finalOutcome = rollSicBo();
-    setOutcome(finalOutcome);
-    const res = evaluateSicBoBets(activeBets, finalOutcome);
-
     try {
-      await recordSoloRound({
-        gameType: 'sicbo',
-        wager: res.totalWager,
-        payout: res.totalPayout,
-        houseEdge: res.houseEdge,
-        outcomeSummary: {
-          dice: finalOutcome.dice,
-          sum: finalOutcome.sum,
-          isTriple: finalOutcome.isTriple,
-        },
-      });
+      const finalOutcome = (await playSolo({ kind: 'sicbo', bets: activeBets }))!
+        .outcomeSummary as unknown as ReturnType<typeof rollSicBo>;
+      // Quick visual tumble
+      for (let i = 0; i < 4; i++) {
+        setOutcome(rollSicBo());
+        await new Promise((r) => setTimeout(r, 140));
+      }
+
+      setOutcome(finalOutcome);
+      const res = evaluateSicBoBets(activeBets, finalOutcome);
 
       const tripleTag = finalOutcome.isTriple ? ' [트리플!]' : '';
       if (res.netProfit >= 0) {
@@ -252,7 +246,9 @@ export const SicBoGame: React.FC = () => {
 
         {/* Specific Triples */}
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-gold-200">특정 트리플 (150:1 · 확률 1/216 · HE 30.09%)</p>
+          <p className="text-xs font-semibold text-gold-200">
+            특정 트리플 (150:1 · 확률 1/216 · HE 30.09%)
+          </p>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             {[1, 2, 3, 4, 5, 6].map((face) => {
               const placed = bets.find((b) => b.kind === 'specific_triple' && b.value === face);
@@ -296,7 +292,8 @@ export const SicBoGame: React.FC = () => {
               )}
             </div>
             <span className="font-mono text-sm font-bold text-gold-300">
-              합계 {totalBetAmount.toLocaleString()} / {Math.min(balance, tableLimit).toLocaleString()}
+              합계 {totalBetAmount.toLocaleString()} /{' '}
+              {Math.min(balance, tableLimit).toLocaleString()}
             </span>
           </div>
 
@@ -317,7 +314,9 @@ export const SicBoGame: React.FC = () => {
               className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 py-3 text-sm font-extrabold text-felt-950 shadow-lg hover:brightness-110 disabled:opacity-45"
             >
               <Dices className="h-4 w-4" />
-              {rolling ? '주사위 굴리는 중...' : `주사위 굴리기 (${totalBetAmount.toLocaleString()} 칩)`}
+              {rolling
+                ? '주사위 굴리는 중...'
+                : `주사위 굴리기 (${totalBetAmount.toLocaleString()} 칩)`}
             </button>
           </div>
         </div>

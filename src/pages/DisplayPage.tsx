@@ -1,15 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Activity,
-  Award,
-  Crown,
-  Radio,
-  Shield,
-  Users,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Activity, Award, Crown, Radio, Shield, Users, Volume2, VolumeX } from 'lucide-react';
 import { RouletteVariant } from '../adapters/types';
 import { DieFace } from '../components/DieFace';
 import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
@@ -51,8 +42,8 @@ export const DisplayPage: React.FC = () => {
   const rankedPlayers = useMemo(() => {
     if (!snapshot) return [];
     return [...snapshot.players].sort((a, b) => {
-      const netA = a.balance - a.totalGranted;
-      const netB = b.balance - b.totalGranted;
+      const netA = a.totalWon - a.totalWagered;
+      const netB = b.totalWon - b.totalWagered;
       if (netB !== netA) return netB - netA;
       return b.balance - a.balance;
     });
@@ -107,7 +98,7 @@ export const DisplayPage: React.FC = () => {
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/25 bg-felt-900 px-3 py-1 font-mono text-[#e8e1d3]">
               <Activity className="h-3.5 w-3.5 text-emerald-300" />
-              누적 {snapshot.rounds.length}판
+              누적 {snapshot.players.reduce((n, p) => n + p.roundsPlayed, 0)}판
             </span>
             <button
               type="button"
@@ -159,7 +150,9 @@ export const DisplayPage: React.FC = () => {
                 {activeGroup.gameType === 'roulette' && (
                   <RouletteWheel
                     variant={(activeGroup.config?.rouletteVariant as RouletteVariant) ?? 'european'}
-                    targetPocket={(activeGroup.result?.pocket as RoulettePocket | undefined) ?? null}
+                    targetPocket={
+                      (activeGroup.result?.pocket as RoulettePocket | undefined) ?? null
+                    }
                     spinning={activeGroup.status === 'revealing'}
                     size={280}
                   />
@@ -192,7 +185,9 @@ export const DisplayPage: React.FC = () => {
 
                 {activeGroup.gameType === 'crash' && (
                   <div className="w-full rounded-2xl border border-gold-400/40 bg-felt-950/90 p-8 text-center space-y-2">
-                    <p className="text-xs uppercase tracking-widest text-gold-300">LIVE MULTIPLIER</p>
+                    <p className="text-xs uppercase tracking-widest text-gold-300">
+                      LIVE MULTIPLIER
+                    </p>
                     <p className="font-mono text-7xl font-extrabold text-gold-200 tabular-nums">
                       {liveCrashMult.toFixed(2)}x
                     </p>
@@ -273,10 +268,15 @@ export const DisplayPage: React.FC = () => {
                   대수의 법칙 (Law of Large Numbers) 실시간 검증
                 </h2>
                 <p className="text-xs text-[#b5ad9c]">
-                  모든 참가자의 플레이가 쌓일수록 실제 카지노 수익이 이론 하우스 엣지 선에 수렴합니다.
+                  모든 참가자의 플레이가 쌓일수록 실제 카지노 수익이 이론 하우스 엣지 선에
+                  수렴합니다.
                 </p>
               </div>
-              <LawOfLargeNumbersChart rounds={snapshot.rounds} height={260} />
+              <LawOfLargeNumbersChart
+                rounds={snapshot.rounds}
+                players={snapshot.players}
+                height={260}
+              />
             </section>
 
             <section className="gold-card rounded-2xl p-5 space-y-3">
@@ -313,7 +313,9 @@ export const DisplayPage: React.FC = () => {
                               : 'text-[#cfc6b6]'
                         }`}
                       >
-                        {r.netProfit > 0 ? `+${r.netProfit.toLocaleString()}` : r.netProfit.toLocaleString()}
+                        {r.netProfit > 0
+                          ? `+${r.netProfit.toLocaleString()}`
+                          : r.netProfit.toLocaleString()}
                       </span>
                     </div>
                   ))
@@ -340,7 +342,7 @@ export const DisplayPage: React.FC = () => {
                 </div>
               ) : (
                 rankedPlayers.map((p, idx) => {
-                  const net = p.balance - p.totalGranted;
+                  const net = p.totalWon - p.totalWagered;
                   return (
                     <div
                       key={p.id}
@@ -383,7 +385,11 @@ export const DisplayPage: React.FC = () => {
                       <div className="text-right">
                         <p
                           className={`font-mono text-sm font-extrabold tabular-nums ${
-                            net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-[#d5cdbe]'
+                            net > 0
+                              ? 'text-emerald-300'
+                              : net < 0
+                                ? 'text-rose-300'
+                                : 'text-[#d5cdbe]'
                           }`}
                         >
                           {net > 0 ? `+${net.toLocaleString()}` : net.toLocaleString()}

@@ -1,4 +1,4 @@
-import { Card, createShuffledDeck } from './cards';
+import { type Card, createShuffledDeck } from './cards.ts';
 
 export const BLACKJACK_HOUSE_EDGE = 0.008; // ~0.5% basic strategy, ~0.8-2% typical play
 

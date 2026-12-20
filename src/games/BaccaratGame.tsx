@@ -44,13 +44,15 @@ const TARGETS: Array<{
 ];
 
 export const BaccaratGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
   const [target, setTarget] = useState<BaccaratBetTarget>('banker');
   const [dealing, setDealing] = useState(false);
   const [lastHand, setLastHand] = useState<BaccaratHandOutcome | null>(null);
   const [roadmap, setRoadmap] = useState<BaccaratBetTarget[]>([]);
-  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(null);
+  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
+    null,
+  );
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -67,30 +69,18 @@ export const BaccaratGame: React.FC = () => {
     setBanner(null);
     soundEngine.play('card');
 
-    const hand = dealBaccaratHand();
-    setLastHand(hand);
-
-    await new Promise((r) => setTimeout(r, 650));
-    if (hand.playerCards.length > 2 || hand.bankerCards.length > 2) {
-      soundEngine.play('card');
-      await new Promise((r) => setTimeout(r, 420));
-    }
-
-    const res = evaluateBaccaratBet(target, effectiveWager, hand);
-
     try {
-      await recordSoloRound({
-        gameType: 'baccarat',
-        wager: res.wager,
-        payout: res.payout,
-        houseEdge: res.houseEdge,
-        outcomeSummary: {
-          target,
-          winner: hand.winner,
-          playerScore: hand.playerScore,
-          bankerScore: hand.bankerScore,
-        },
-      });
+      const hand = (await playSolo({ kind: 'baccarat', target, wager: effectiveWager }))!
+        .outcomeSummary as unknown as ReturnType<typeof dealBaccaratHand>;
+      setLastHand(hand);
+
+      await new Promise((r) => setTimeout(r, 650));
+      if (hand.playerCards.length > 2 || hand.bankerCards.length > 2) {
+        soundEngine.play('card');
+        await new Promise((r) => setTimeout(r, 420));
+      }
+
+      const res = evaluateBaccaratBet(target, effectiveWager, hand);
 
       const nextRoadmap = [...roadmap, hand.winner].slice(-24);
       setRoadmap(nextRoadmap);
@@ -104,7 +94,11 @@ export const BaccaratGame: React.FC = () => {
       }
 
       const winnerLabel =
-        hand.winner === 'player' ? '플레이어 승' : hand.winner === 'banker' ? '뱅커 승' : '타이(무승부)';
+        hand.winner === 'player'
+          ? '플레이어 승'
+          : hand.winner === 'banker'
+            ? '뱅커 승'
+            : '타이(무승부)';
 
       if (res.isPush) {
         setBanner({
@@ -279,7 +273,9 @@ export const BaccaratGame: React.FC = () => {
                 setTarget(t.id);
               }}
               className={`rounded-xl border p-3.5 text-center transition ${t.cls} ${
-                target === t.id ? 'ring-2 ring-gold-300 scale-[1.01]' : 'opacity-80 hover:opacity-100'
+                target === t.id
+                  ? 'ring-2 ring-gold-300 scale-[1.01]'
+                  : 'opacity-80 hover:opacity-100'
               }`}
             >
               <p className="text-xs font-extrabold text-white">{t.label}</p>

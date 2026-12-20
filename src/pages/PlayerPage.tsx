@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BarChart3,
@@ -59,10 +59,10 @@ export const PlayerPage: React.FC = () => {
   const [selectedGame, setSelectedGame] = useState<GameType>('roulette');
   const [showStatsModal, setShowStatsModal] = useState(false);
 
-  const playerRounds = useMemo(() => {
-    if (!snapshot || !currentPlayer) return [];
-    return snapshot.rounds.filter((r) => r.playerId === currentPlayer.id);
-  }, [snapshot, currentPlayer]);
+  const pendingGame = currentPlayer?.solo?.game;
+  useEffect(() => {
+    if (pendingGame) setSelectedGame(pendingGame);
+  }, [pendingGame]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +164,7 @@ export const PlayerPage: React.FC = () => {
     );
   }
 
-  const netProfit = currentPlayer.balance - currentPlayer.totalGranted;
+  const netProfit = currentPlayer.totalWon - currentPlayer.totalWagered;
   const activeGroup = snapshot.activeGroupRound;
   const showGroupPanel = activeGroup && activeGroup.status !== 'settled';
 
@@ -196,7 +196,8 @@ export const PlayerPage: React.FC = () => {
                     netProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
                   }`}
                 >
-                  {currentPlayer.nickname} ({netProfit >= 0 ? `+${netProfit.toLocaleString()}` : netProfit.toLocaleString()})
+                  {currentPlayer.nickname} (
+                  {netProfit >= 0 ? `+${netProfit.toLocaleString()}` : netProfit.toLocaleString()})
                 </p>
               </div>
             </div>
@@ -221,6 +222,7 @@ export const PlayerPage: React.FC = () => {
 
             <button
               type="button"
+              disabled={!!pendingGame}
               onClick={switchNewVisitor}
               className="inline-flex items-center gap-1 rounded-lg border border-gold-500/25 bg-felt-900 px-2.5 py-2 text-xs font-semibold text-[#dfd7c8] hover:bg-felt-800"
               title="부스 다음 참가자용 새 세션 전환"
@@ -272,10 +274,19 @@ export const PlayerPage: React.FC = () => {
                 닫기
               </button>
             </div>
-            <LawOfLargeNumbersChart rounds={snapshot.rounds} height={210} />
+            <LawOfLargeNumbersChart
+              rounds={snapshot.rounds}
+              players={snapshot.players}
+              height={210}
+            />
           </section>
         )}
 
+        {pendingGame && (
+          <p className="text-center text-sm text-gold-300">
+            진행 중인 게임을 마치면 다른 게임으로 이동할 수 있습니다.
+          </p>
+        )}
         {/* 7-Game Horizontal Navigation Tabs */}
         <nav className="flex items-center gap-2 overflow-x-auto pb-1">
           {GAME_ORDER.map((g) => {
@@ -285,6 +296,7 @@ export const PlayerPage: React.FC = () => {
               <button
                 key={g}
                 type="button"
+                disabled={!!pendingGame && g !== pendingGame}
                 onClick={() => setSelectedGame(g)}
                 className={`shrink-0 flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                   active
@@ -319,7 +331,7 @@ export const PlayerPage: React.FC = () => {
       <MathToastStack />
       <BankruptcyModal
         player={currentPlayer}
-        playerRounds={playerRounds}
+
         onSwitchVisitor={switchNewVisitor}
       />
     </div>

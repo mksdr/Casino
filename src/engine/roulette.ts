@@ -1,5 +1,5 @@
-import { RouletteVariant } from '../adapters/types';
-import { randomInt } from './rng';
+import type { RouletteVariant } from '../adapters/types.ts';
+import { randomInt } from './rng.ts';
 
 export type RoulettePocket = string; // '0', '00', '1'..'36'
 export type RouletteColor = 'green' | 'red' | 'black';

@@ -8,27 +8,24 @@ import { useCasino } from '../context/CasinoContext';
 import { Card } from '../engine/cards';
 import { detectMathToast } from '../engine/mathInsights';
 import {
-  dealVideoPoker,
-  drawVideoPoker,
   evaluateVideoPokerHand,
   isFourCardFlushDraw,
-  VIDEO_POKER_HOUSE_EDGE,
   VIDEO_POKER_PAYTABLE,
-  VideoPokerRankId,
 } from '../engine/videoPoker';
 
-type VpPhase = 'idle' | 'holding' | 'settled';
-
 export const VideoPokerGame: React.FC = () => {
-  const { snapshot, currentPlayer, recordSoloRound, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
-  const [committedWager, setCommittedWager] = useState(500);
-  const [phase, setPhase] = useState<VpPhase>('idle');
-  const [hand, setHand] = useState<Card[]>([]);
-  const [deck, setDeck] = useState<Card[]>([]);
+  const pending = currentPlayer?.solo?.game === 'videopoker' ? currentPlayer.solo : null;
+  const [lastHand, setHand] = useState<Card[]>([]);
+  const hand = pending?.hand ?? lastHand;
+  const phase = pending ? 'holding' : 'idle';
+  const committedWager = pending?.wager ?? 0;
   const [held, setHeld] = useState<boolean[]>([false, false, false, false, false]);
-  const [currentRank, setCurrentRank] = useState<VideoPokerRankId>('nothing');
-  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(null);
+  const currentRank = hand.length ? evaluateVideoPokerHand(hand).rankId : 'nothing';
+  const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
+    null,
+  );
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -38,21 +35,15 @@ export const VideoPokerGame: React.FC = () => {
   const maxAllowed = Math.min(balance, tableLimit);
   const effectiveWager = Math.min(wager, maxAllowed);
 
-  const handleDeal = () => {
-    if (phase === 'holding' || !currentPlayer || currentPlayer.isBankrupt || effectiveWager <= 0) {
-      return;
+  const handleDeal = async () => {
+    try {
+      setBanner(null);
+      setHeld(Array(5).fill(false));
+      await playSolo({ kind: 'videopoker', wager: effectiveWager });
+      soundEngine.play('card');
+    } catch (err) {
+      setBanner({ text: String(err), tone: 'loss' });
     }
-    soundEngine.play('card');
-    const dealt = dealVideoPoker();
-    const evalInit = evaluateVideoPokerHand(dealt.hand);
-
-    setCommittedWager(effectiveWager);
-    setHand(dealt.hand);
-    setDeck(dealt.deck);
-    setHeld([false, false, false, false, false]);
-    setCurrentRank(evalInit.rankId);
-    setBanner(null);
-    setPhase('holding');
   };
 
   const toggleHold = (idx: number) => {
@@ -66,47 +57,33 @@ export const VideoPokerGame: React.FC = () => {
     soundEngine.play('card');
 
     const fourCardFlush = isFourCardFlushDraw(hand, held);
-    const finalHand = drawVideoPoker(hand, held, deck);
-    const evalFinal = evaluateVideoPokerHand(finalHand);
-    const payout = committedWager * evalFinal.multiplier;
-    const netProfit = payout - committedWager;
-
-    setHand(finalHand);
-    setCurrentRank(evalFinal.rankId);
-    setPhase('settled');
-
-    if (netProfit > 0) {
-      soundEngine.play(evalFinal.multiplier >= 9 ? 'jackpot' : 'win');
-      setBanner({
-        text: `${evalFinal.name} (${evalFinal.multiplier}×)! +${netProfit.toLocaleString()} 칩 획득`,
-        tone: 'win',
-      });
-    } else if (netProfit === 0) {
-      soundEngine.play('chip');
-      setBanner({
-        text: `${evalFinal.name} (1×) · 원금 회수 (0 칩)`,
-        tone: 'neutral',
-      });
-    } else {
-      soundEngine.play('loss');
-      setBanner({
-        text: `${evalFinal.name} · ${netProfit.toLocaleString()} 칩`,
-        tone: 'loss',
-      });
-    }
-
     try {
-      await recordSoloRound({
-        gameType: 'videopoker',
-        wager: committedWager,
-        payout,
-        houseEdge: VIDEO_POKER_HOUSE_EDGE,
-        outcomeSummary: {
-          rank: evalFinal.rankId,
-          rankName: evalFinal.name,
-          multiplier: evalFinal.multiplier,
-        },
-      });
+      const finalHand = (await playSolo({ kind: 'draw', held }))!.outcomeSummary.hand as Card[];
+      const evalFinal = evaluateVideoPokerHand(finalHand);
+      const payout = committedWager * evalFinal.multiplier;
+      const netProfit = payout - committedWager;
+
+      setHand(finalHand);
+
+      if (netProfit > 0) {
+        soundEngine.play(evalFinal.multiplier >= 9 ? 'jackpot' : 'win');
+        setBanner({
+          text: `${evalFinal.name} (${evalFinal.multiplier}×)! +${netProfit.toLocaleString()} 칩 획득`,
+          tone: 'win',
+        });
+      } else if (netProfit === 0) {
+        soundEngine.play('chip');
+        setBanner({
+          text: `${evalFinal.name} (1×) · 원금 회수 (0 칩)`,
+          tone: 'neutral',
+        });
+      } else {
+        soundEngine.play('loss');
+        setBanner({
+          text: `${evalFinal.name} · ${netProfit.toLocaleString()} 칩`,
+          tone: 'loss',
+        });
+      }
 
       pushToast(
         detectMathToast({
@@ -157,21 +134,23 @@ export const VideoPokerGame: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 py-4">
-            {hand.length === 5 ? (
-              hand.map((card, idx) => (
-                <PlayingCard
-                  key={idx}
-                  card={card}
-                  size="lg"
-                  held={phase === 'holding' && held[idx]}
-                  onClick={phase === 'holding' ? () => toggleHold(idx) : undefined}
-                />
-              ))
-            ) : (
-              Array.from({ length: 5 }).map((_, i) => (
-                <PlayingCard key={i} card={{ suit: 'spades', rank: 'A', faceDown: true }} size="lg" />
-              ))
-            )}
+            {hand.length === 5
+              ? hand.map((card, idx) => (
+                  <PlayingCard
+                    key={idx}
+                    card={card}
+                    size="lg"
+                    held={phase === 'holding' && held[idx]}
+                    onClick={phase === 'holding' ? () => toggleHold(idx) : undefined}
+                  />
+                ))
+              : Array.from({ length: 5 }).map((_, i) => (
+                  <PlayingCard
+                    key={i}
+                    card={{ suit: 'spades', rank: 'A', faceDown: true }}
+                    size="lg"
+                  />
+                ))}
           </div>
 
           {banner && (
@@ -199,11 +178,7 @@ export const VideoPokerGame: React.FC = () => {
             </button>
           ) : (
             <div className="space-y-3">
-              <ChipSelector
-                value={effectiveWager}
-                onChange={setWager}
-                maxAllowed={maxAllowed}
-              />
+              <ChipSelector value={effectiveWager} onChange={setWager} maxAllowed={maxAllowed} />
               <button
                 type="button"
                 disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}

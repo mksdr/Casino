@@ -1,52 +1,62 @@
 import React, { useMemo } from 'react';
-import { GameRoundRecord } from '../adapters/types';
+import { GameRoundRecord, Player } from '../adapters/types';
 
 interface LawOfLargeNumbersChartProps {
+  players: Player[];
   rounds: GameRoundRecord[];
   height?: number;
 }
 
 export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
   rounds,
+  players,
   height = 240,
 }) => {
-  const { points, totalWager, actualHouseProfit, expectedHouseProfit, minY, maxY } = useMemo(() => {
-    let cumActualHouse = 0; // Positive = house profit (-player netProfit)
-    let cumExpectedHouse = 0; // Positive = theoretical house profit (-player theoreticalEv)
-    let wagerSum = 0;
+  const { count, points, totalWager, actualHouseProfit, expectedHouseProfit, minY, maxY } =
+    useMemo(() => {
+      const count = players.reduce((s, p) => s + p.roundsPlayed, 0);
+      // Recover the cumulative baseline immediately before the recent history window.
+      let wagerSum =
+        players.reduce((s, p) => s + p.totalWagered, 0) - rounds.reduce((s, r) => s + r.wager, 0);
+      let cumActualHouse =
+        players.reduce((s, p) => s + p.totalWagered - p.totalWon, 0) +
+        rounds.reduce((s, r) => s + r.netProfit, 0);
+      let cumExpectedHouse =
+        players.reduce((s, p) => s - p.totalEv, 0) +
+        rounds.reduce((s, r) => s + r.theoreticalEv, 0);
+      const pts: Array<{ idx: number; actual: number; expected: number }> = [
+        { idx: 0, actual: cumActualHouse, expected: cumExpectedHouse },
+      ];
 
-    const pts: Array<{ idx: number; actual: number; expected: number }> = [
-      { idx: 0, actual: 0, expected: 0 },
-    ];
+      for (let i = 0; i < rounds.length; i++) {
+        const r = rounds[i];
+        wagerSum += r.wager;
+        cumActualHouse += -r.netProfit;
+        cumExpectedHouse += -r.theoreticalEv;
+        pts.push({
+          idx: i + 1,
+          actual: cumActualHouse,
+          expected: cumExpectedHouse,
+        });
+      }
 
-    for (let i = 0; i < rounds.length; i++) {
-      const r = rounds[i];
-      wagerSum += r.wager;
-      cumActualHouse += -r.netProfit;
-      cumExpectedHouse += -r.theoreticalEv;
-      pts.push({
-        idx: i + 1,
-        actual: cumActualHouse,
-        expected: cumExpectedHouse,
-      });
-    }
-
-    let minVal = 0;
-    let maxVal = 1000;
-    for (const p of pts) {
-      minVal = Math.min(minVal, p.actual, p.expected);
-      maxVal = Math.max(maxVal, p.actual, p.expected);
-    }
-    const pad = Math.max(500, (maxVal - minVal) * 0.16);
-    return {
-      points: pts,
-      totalWager: wagerSum,
-      actualHouseProfit: cumActualHouse,
-      expectedHouseProfit: cumExpectedHouse,
-      minY: minVal - pad,
-      maxY: maxVal + pad,
-    };
-  }, [rounds]);
+      let minVal = 0;
+      let maxVal = 1000;
+      for (const p of pts) {
+        minVal = Math.min(minVal, p.actual, p.expected);
+        maxVal = Math.max(maxVal, p.actual, p.expected);
+      }
+      const pad = Math.max(500, (maxVal - minVal) * 0.16);
+      return {
+        count,
+        points: pts,
+        totalWager: wagerSum,
+        actualHouseProfit: cumActualHouse,
+        expectedHouseProfit: cumExpectedHouse,
+        minY: minVal - pad,
+        maxY: maxVal + pad,
+      };
+    }, [rounds, players]);
 
   const width = 640;
   const padL = 58;
@@ -187,7 +197,7 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             fill="#9d9584"
             fontSize="11"
           >
-            전체 누적 라운드 수 (현재 {rounds.length}판) — 시행이 늘수록 실제 수익이 이론 추세선에 수렴
+            전체 누적 {count}판 · 최근 {rounds.length}판의 누적 수익 추이
           </text>
         </svg>
 

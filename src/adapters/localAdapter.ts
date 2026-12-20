@@ -1,3 +1,10 @@
+import { advance, type Action, type Pending } from '../engine/solo';
+import {
+  generateCrashPoint,
+  secondsForMultiplier,
+  evaluateCrashBet,
+  multiplierAtSeconds,
+} from '../engine/crash';
 import { generateId } from '../engine/rng';
 import {
   CasinoBackend,
@@ -13,13 +20,14 @@ import {
   GroupSettlementItem,
   PlaceGroupBetInput,
   Player,
-  SoloRoundInput,
 } from './types';
 
 const STORAGE_KEY = 'grand_felt_local_state_v1';
 const CHANNEL_NAME = 'grand_felt_local_sync_v1';
 
 interface LocalState {
+  pending?: Record<string, Pending | null>;
+  crash?: { id: string; point: number; deadline: number };
   config: CasinoConfig;
   players: Player[];
   rounds: GameRoundRecord[];
@@ -58,6 +66,13 @@ function readState(): LocalState {
       const initial = createInitialState();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
+    }
+    for (const p of parsed.players) {
+      p.version ??= 0;
+      p.solo ??= null;
+      p.totalEv ??= parsed.rounds
+        .filter((r) => r.playerId === p.id)
+        .reduce((v, r) => v + r.theoreticalEv, 0);
     }
     return parsed;
   } catch {
@@ -165,6 +180,9 @@ export class LocalBroadcastAdapter implements CasinoBackend {
       totalGranted: state.config.initialChips,
       totalWagered: 0,
       totalWon: 0,
+      solo: null,
+      version: 0,
+      totalEv: 0,
       roundsPlayed: 0,
       peakBalance: state.config.initialChips,
       isBankrupt: false,
@@ -180,23 +198,44 @@ export class LocalBroadcastAdapter implements CasinoBackend {
 
   public async getPlayer(playerId: string): Promise<Player | null> {
     const state = readState();
-    return state.players.find((p) => p.id === playerId && p.sessionId === state.config.sessionId) ?? null;
+    return (
+      state.players.find((p) => p.id === playerId && p.sessionId === state.config.sessionId) ?? null
+    );
   }
 
-  public async recordSoloRound(
-    input: SoloRoundInput,
-  ): Promise<{ player: Player; round: GameRoundRecord }> {
+  public async playSolo(expected: Player, action: Action) {
     const state = readState();
-    const player = state.players.find((p) => p.id === input.playerId);
-    if (!player) throw new Error('참가자 정보를 찾을 수 없습니다.');
-    if (player.isBankrupt || player.balance < input.wager) {
+    const player = state.players.find(
+      (p) => p.id === expected.id && p.sessionId === state.config.sessionId,
+    );
+    if (!player || player.version !== expected.version)
+      throw new Error('게임 상태가 변경되었습니다.');
+    state.pending ??= {};
+    const change = advance(
+      action,
+      state.pending[player.id] ?? null,
+      state.config.tableLimit,
+      Date.now(),
+    );
+    if (action.kind === 'tick' && !change.result) return null;
+    if (player.isBankrupt || player.balance < change.debit)
       throw new Error('보유 칩이 부족합니다.');
+    player.balance -= change.debit;
+    player.version++;
+    player.solo = change.pending?.view ?? null;
+    state.pending[player.id] = change.pending;
+    const input = change.result;
+    if (!input) {
+      this.writeState(state);
+      return null;
     }
-
     const now = new Date().toISOString();
     const netProfit = input.payout - input.wager;
-    const newBalance = Math.max(0, player.balance + netProfit);
-    const becameBankrupt = newBalance <= 0;
+    const newBalance = Math.max(0, player.balance + input.payout);
+    const becameBankrupt =
+      newBalance <= 0 &&
+      !player.solo &&
+      !state.groupBets.some((b) => b.playerId === player.id && !b.settled);
 
     player.balance = newBalance;
     player.totalWagered += input.wager;
@@ -227,15 +266,15 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     };
 
     state.rounds.push(round);
-    if (state.rounds.length > 600) {
-      state.rounds = state.rounds.slice(-400);
-    }
-
+    player.totalEv += round.theoreticalEv;
+    state.rounds = state.rounds.slice(-300);
     this.writeState(state);
-    return { player: { ...player }, round };
+    return input;
   }
 
-  public async placeGroupBet(input: PlaceGroupBetInput): Promise<{ player: Player; bet: GroupBet }> {
+  public async placeGroupBet(
+    input: PlaceGroupBetInput,
+  ): Promise<{ player: Player; bet: GroupBet }> {
     const state = readState();
     const gr = state.groupRounds.find((g) => g.id === input.groupRoundId);
     if (!gr || gr.status !== 'betting') {
@@ -247,6 +286,18 @@ export class LocalBroadcastAdapter implements CasinoBackend {
       throw new Error('보유 칩이 부족합니다.');
     }
 
+    const bets = state.groupBets.filter(
+      (b) => b.groupRoundId === gr.id && b.playerId === player.id,
+    );
+    if (
+      !Number.isSafeInteger(input.wager) ||
+      input.wager <= 0 ||
+      player.sessionId !== state.config.sessionId ||
+      gr.sessionId !== player.sessionId ||
+      (gr.gameType === 'crash' && bets.length > 0) ||
+      bets.reduce((n, b) => n + b.wager, input.wager) > state.config.tableLimit
+    )
+      throw new Error('잘못된 베팅입니다.');
     const now = new Date().toISOString();
     player.balance -= input.wager;
     player.lastSeenAt = now;
@@ -272,7 +323,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
   public async cashoutGroupCrash(
     groupRoundId: string,
     playerId: string,
-    multiplier: number,
+    _multiplier: number,
   ): Promise<GroupBet | null> {
     const state = readState();
     const gr = state.groupRounds.find((g) => g.id === groupRoundId);
@@ -287,7 +338,11 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     );
     if (!bet) return null;
 
-    bet.cashoutMultiplier = Math.round(multiplier * 100) / 100;
+    if (state.crash?.id !== gr.id || Date.now() >= state.crash.deadline) return null;
+    bet.cashoutMultiplier = Math.max(
+      1.01,
+      multiplierAtSeconds((Date.now() - Number(gr.config.startedAtMs)) / 1000),
+    );
     this.writeState(state);
     return { ...bet };
   }
@@ -349,12 +404,12 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     const state = readState();
     const now = new Date().toISOString();
 
-    state.groupRounds.forEach((g) => {
-      if (g.sessionId === state.config.sessionId && g.status !== 'settled') {
-        g.status = 'settled';
-        g.settledAt = now;
-      }
-    });
+    if (
+      state.groupRounds.some(
+        (g) => g.sessionId === state.config.sessionId && g.status !== 'settled',
+      )
+    )
+      throw new Error('진행 중인 단체전이 있습니다.');
 
     const round: GroupRound = {
       id: generateId(),
@@ -377,6 +432,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     const state = readState();
     const gr = state.groupRounds.find((g) => g.id === roundId);
     if (!gr) throw new Error('단체전 라운드를 찾을 수 없습니다.');
+    if (gr.status !== 'betting') throw new Error('베팅이 마감되었습니다.');
     gr.status = 'locked';
     this.writeState(state);
     return { ...gr };
@@ -392,6 +448,18 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     const state = readState();
     const gr = state.groupRounds.find((g) => g.id === roundId);
     if (!gr) throw new Error('단체전 라운드를 찾을 수 없습니다.');
+    if (!['betting', 'locked'].includes(gr.status)) throw new Error('이미 공개된 라운드입니다.');
+    if (gr.gameType === 'crash') {
+      const point = generateCrashPoint(),
+        startedAtMs = Date.now();
+      state.crash = {
+        id: gr.id,
+        point,
+        deadline: startedAtMs + secondsForMultiplier(point) * 1000,
+      };
+      revealConfig = { startedAtMs };
+      result = null;
+    }
     gr.status = 'revealing';
     if (revealConfig) {
       gr.config = { ...gr.config, ...revealConfig };
@@ -401,6 +469,33 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     }
     this.writeState(state);
     return { ...gr };
+  }
+
+  public async settleDueCrash(id: string) {
+    const state = readState(),
+      crash = state.crash;
+    if (
+      !crash ||
+      crash.id !== id ||
+      Date.now() < crash.deadline ||
+      !state.groupRounds.some((g) => g.id === id && g.status === 'revealing')
+    )
+      return;
+    const result = { crashPoint: crash.point };
+    const items = state.groupBets
+      .filter((b) => b.groupRoundId === id && !b.settled)
+      .map((b) => {
+        const r = evaluateCrashBet(b.wager, crash.point, b.cashoutMultiplier ?? null);
+        return {
+          betId: b.id,
+          playerId: b.playerId,
+          wager: b.wager,
+          payout: r.payout,
+          houseEdge: r.houseEdge,
+          outcomeSummary: { ...result, cashoutMultiplier: b.cashoutMultiplier },
+        };
+      });
+    await this.hostSettleGroupRound(DEFAULT_LOCAL_HOST_PIN, id, result, items);
   }
 
   public async hostSettleGroupRound(
@@ -417,20 +512,31 @@ export class LocalBroadcastAdapter implements CasinoBackend {
 
     const now = new Date().toISOString();
 
+    if (gr.status !== 'revealing') throw new Error('공개 전에는 정산할 수 없습니다.');
     for (const item of settlements) {
       const bet = state.groupBets.find((b) => b.id === item.betId && !b.settled);
-      if (!bet) continue;
+      if (
+        !bet ||
+        bet.groupRoundId !== roundId ||
+        bet.playerId !== item.playerId ||
+        bet.wager !== item.wager
+      )
+        throw new Error('잘못된 정산 내역입니다.');
       bet.payout = item.payout;
       bet.settled = true;
 
       const player = state.players.find((p) => p.id === item.playerId);
-      if (!player) continue;
+      if (!player) throw new Error('참가자 정보가 없습니다.');
 
       const newBalance = Math.max(0, player.balance + item.payout);
-      const becameBankrupt = newBalance <= 0;
+      const becameBankrupt =
+        newBalance <= 0 &&
+        !player.solo &&
+        !state.groupBets.some((b) => b.playerId === player.id && !b.settled);
 
       player.balance = newBalance;
       player.totalWagered += item.wager;
+      player.totalEv -= item.wager * item.houseEdge;
       player.totalWon += item.payout;
       player.roundsPlayed += 1;
       player.peakBalance = Math.max(player.peakBalance, newBalance);
@@ -458,6 +564,9 @@ export class LocalBroadcastAdapter implements CasinoBackend {
       });
     }
 
+    if (state.groupBets.some((b) => b.groupRoundId === roundId && !b.settled))
+      throw new Error('누락된 베팅이 있습니다.');
+    state.rounds = state.rounds.slice(-300);
     gr.status = 'settled';
     gr.result = result;
     gr.settledAt = now;
@@ -469,9 +578,9 @@ export class LocalBroadcastAdapter implements CasinoBackend {
   public async hostCancelGroupRound(pin: string, roundId: string): Promise<void> {
     this.assertPin(pin);
     const state = readState();
-    const betsToRefund = state.groupBets.filter(
-      (b) => b.groupRoundId === roundId && !b.settled,
-    );
+    if (!state.groupRounds.some((g) => g.id === roundId && g.status !== 'settled'))
+      throw new Error('취소할 수 없는 라운드입니다.');
+    const betsToRefund = state.groupBets.filter((b) => b.groupRoundId === roundId && !b.settled);
     for (const bet of betsToRefund) {
       const player = state.players.find((p) => p.id === bet.playerId);
       if (player) {

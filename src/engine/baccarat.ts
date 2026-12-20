@@ -1,4 +1,4 @@
-import { Card, createShuffledDeck } from './cards';
+import { type Card, createShuffledDeck } from './cards.ts';
 
 export type BaccaratBetTarget = 'player' | 'banker' | 'tie';
 
