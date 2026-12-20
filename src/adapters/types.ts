@@ -1,4 +1,4 @@
-import type { Action, SoloView, Settlement } from '../engine/solo';
+import type { Action, SoloView, Settlement } from '../engine/solo.ts';
 export type GameType =
   'roulette' | 'baccarat' | 'crash' | 'sicbo' | 'blackjack' | 'slots' | 'videopoker';
 

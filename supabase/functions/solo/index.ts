@@ -6,11 +6,26 @@ const headers = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-async function rpc(name: string, body: Record<string, unknown>) {
+function getRpcHeaders(): Record<string, string> {
+  const secretKeysRaw = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (secretKeysRaw) {
+    try {
+      const defaultSecret = JSON.parse(secretKeysRaw)?.default;
+      if (typeof defaultSecret === 'string' && defaultSecret.startsWith('sb_secret_')) {
+        return { apikey: defaultSecret, 'Content-Type': 'application/json' };
+      }
+    } catch {
+      // Fall back to legacy service_role key
+    }
+  }
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  return { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+}
+
+async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(Deno.env.get('SUPABASE_URL') + '/rest/v1/rpc/' + name, {
     method: 'POST',
-    headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    headers: getRpcHeaders(),
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error('게임 상태를 확인해 주세요.');

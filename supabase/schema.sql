@@ -111,7 +111,8 @@ alter table public.group_rounds enable row level security;
 alter table public.group_bets enable row level security;
 alter table public.game_rounds enable row level security;
 
--- casino_secrets: anon 직접 접근 전면 금지 (정책 없음)
+-- casino_secrets: anon 직접 접근 전면 금지 (정책 없음 + 권한 회수)
+revoke all on public.casino_secrets from public, anon, authenticated;
 
 -- casino_config: 누구나 읽기 가능, 쓰기는 호스트 RPC만 허용
 drop policy if exists "config_select_all" on public.casino_config;
@@ -153,6 +154,7 @@ begin
   end if;
 end;
 $$;
+revoke execute on function public._assert_host_pin(text) from public, anon, authenticated;
 
 -- ============================================================================
 -- 공개 플레이어 RPC (원자적 잔고 차감·정산 및 파산 처리)
@@ -202,6 +204,7 @@ begin
      where k.player_id=p_id and k.key_hash=extensions.digest(p_key::text,'sha256'))
   then raise exception 'INVALID_PLAYER'; end if;
 end $$;
+revoke execute on function public._check_player(uuid, uuid) from public, anon, authenticated;
 
 -- Only the trusted game engine may read cards or commit transitions.
 create or replace function public.read_solo(p_id uuid,p_key uuid,p_version bigint)
