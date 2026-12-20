@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   CasinoBackend,
   CasinoSnapshot,
+  GameType,
   getCasinoBackend,
   Player,
   PlaceGroupBetInput,
@@ -34,6 +35,13 @@ interface CasinoContextValue {
   ) => Promise<{ player: Player; bet: import('../adapters').GroupBet }>;
   cashoutGroupCrash: (groupRoundId: string, multiplier: number) => Promise<void>;
   refreshSnapshot: () => Promise<void>;
+  isGuideExpanded: (game: GameType) => boolean;
+  toggleGuideExpanded: (game: GameType) => void;
+  beginnerHintsEnabled: boolean;
+  toggleBeginnerHints: () => void;
+  guideModalTarget: GameType | 'all' | null;
+  openGuideModal: (target: GameType | 'all') => void;
+  closeGuideModal: () => void;
 }
 
 const CasinoContext = createContext<CasinoContextValue | null>(null);
@@ -65,6 +73,9 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [playerId, setPlayerId] = useState<string | null>(() => getStoredPlayerId());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
   const [toasts, setToasts] = useState<MathToast[]>([]);
+  const [collapsedGuides, setCollapsedGuides] = useState<Partial<Record<GameType, boolean>>>({});
+  const [beginnerHintsEnabled, setBeginnerHintsEnabled] = useState(true);
+  const [guideModalTarget, setGuideModalTarget] = useState<GameType | 'all' | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +111,13 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!snapshot || !playerId) return null;
     return snapshot.players.find((p) => p.id === playerId) ?? null;
   }, [snapshot, playerId]);
+
+  // Reset per-visitor rule summaries (auto-open) and beginner hints (ON) when switching visitors.
+  useEffect(() => {
+    setCollapsedGuides({});
+    setBeginnerHintsEnabled(true);
+    setGuideModalTarget(null);
+  }, [playerId]);
 
   const wasBankrupt = React.useRef(false);
   useEffect(() => {
@@ -205,6 +223,27 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSnapshot(snap);
   }, [backend]);
 
+  const isGuideExpanded = useCallback(
+    (game: GameType) => !collapsedGuides[game],
+    [collapsedGuides],
+  );
+
+  const toggleGuideExpanded = useCallback((game: GameType) => {
+    setCollapsedGuides((prev) => ({ ...prev, [game]: !prev[game] }));
+  }, []);
+
+  const toggleBeginnerHints = useCallback(() => {
+    setBeginnerHintsEnabled((v) => !v);
+  }, []);
+
+  const openGuideModal = useCallback((target: GameType | 'all') => {
+    setGuideModalTarget(target);
+  }, []);
+
+  const closeGuideModal = useCallback(() => {
+    setGuideModalTarget(null);
+  }, []);
+
   const value: CasinoContextValue = {
     backend,
     snapshot,
@@ -224,6 +263,13 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     placeGroupBet,
     cashoutGroupCrash,
     refreshSnapshot,
+    isGuideExpanded,
+    toggleGuideExpanded,
+    beginnerHintsEnabled,
+    toggleBeginnerHints,
+    guideModalTarget,
+    openGuideModal,
+    closeGuideModal,
   };
 
   return <CasinoContext.Provider value={value}>{children}</CasinoContext.Provider>;

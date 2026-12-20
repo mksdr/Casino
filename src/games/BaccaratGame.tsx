@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { PlayingCard } from '../components/PlayingCard';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import {
@@ -11,34 +11,39 @@ import {
   dealBaccaratHand,
   evaluateBaccaratBet,
 } from '../engine/baccarat';
+import { describeBaccaratHand, describeBaccaratThirdCard } from '../engine/beginnerHints';
 import { detectMathToast } from '../engine/mathInsights';
 
 const TARGETS: Array<{
   id: BaccaratBetTarget;
   label: string;
   odds: string;
-  edge: string;
+  sub: string;
+  mult: number;
   cls: string;
 }> = [
   {
     id: 'player',
-    label: '플레이어 PLAYER',
-    odds: '1 : 1',
-    edge: 'HE 1.24%',
+    label: '플레이어 승 (PLAYER)',
+    odds: '2배 (1:1)',
+    sub: '무승부 시 본전 반환',
+    mult: 2,
     cls: 'border-sky-400/40 bg-navy/10 hover:bg-sky-800/50',
   },
   {
     id: 'tie',
-    label: '타이 TIE',
-    odds: '8 : 1',
-    edge: 'HE 14.36%',
+    label: '무승부 (TIE)',
+    odds: '9배 (8:1)',
+    sub: '확률 약 9.5% · 주의',
+    mult: 9,
     cls: 'border-emerald-400/40 bg-jade/10 hover:bg-emerald-800/50',
   },
   {
     id: 'banker',
-    label: '뱅커 BANKER',
-    odds: '0.95 : 1',
-    edge: 'HE 1.06%',
+    label: '뱅커 승 (BANKER)',
+    odds: '1.95배 (0.95:1)',
+    sub: '수수료 5% · 가장 유리',
+    mult: 1.95,
     cls: 'border-rose-400/40 bg-vermilion/10 hover:bg-rose-800/50',
   },
 ];
@@ -149,19 +154,24 @@ export const BaccaratGame: React.FC = () => {
 
   useRoundAnimation(dealing);
 
+  const selectedTargetDef = TARGETS.find((t) => t.id === target) ?? TARGETS[2];
+  const expectedReturn = Math.round(effectiveWager * selectedTargetDef.mult);
+
   return (
     <div className="game baccarat">
-      <MathInsightPanel gameType="baccarat" />
+      <GameInfoHeader gameType="baccarat" />
 
       <div className="playfield rounded-sm p-5 space-y-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">BACCARAT</h2>
-            <p className="text-[11px] text-ink">표준 Punto Banco 3번째 카드 규칙</p>
+            <h2 className="font-display text-lg font-bold text-ink">BACCARAT · 바카라</h2>
+            <p className="text-[11px] text-ink">
+              9에 가까운 쪽 맞히기 · 10/J/Q/K=0점 · 3번째 카드는 자동 배부
+            </p>
           </div>
           {lastHand?.natural && (
             <span className="rounded-full border border-ink/60 bg-vermilion/20 px-3 py-1 font-mono text-xs font-extrabold text-ink">
-              NATURAL {Math.max(lastHand.playerScore, lastHand.bankerScore)}!
+              내추럴 {Math.max(lastHand.playerScore, lastHand.bankerScore)}! (즉시 승부)
             </span>
           )}
         </div>
@@ -176,18 +186,25 @@ export const BaccaratGame: React.FC = () => {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold tracking-wider text-navy">PLAYER</span>
+              <span className="text-xs font-extrabold tracking-wider text-navy">
+                플레이어 패 (PLAYER)
+              </span>
               <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-navy">
-                {lastHand ? lastHand.playerScore : '-'}
+                {lastHand ? `${lastHand.playerScore}점` : '-'}
               </span>
             </div>
             <div className="flex min-h-[104px] items-center justify-center gap-2">
               {lastHand ? (
                 lastHand.playerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
               ) : (
-                <div className="deck" aria-label="카드 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
+                <div className="deck" aria-label="카드 대기 중">
+                  <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
+                </div>
               )}
             </div>
+            <p className="min-h-[18px] font-mono text-[11px] text-ink/85">
+              {lastHand ? describeBaccaratHand(lastHand.playerCards) : '파랑 팀 패 (내 패가 아닌 팀 이름)'}
+            </p>
           </div>
 
           <div
@@ -198,20 +215,33 @@ export const BaccaratGame: React.FC = () => {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold tracking-wider text-vermilion">BANKER</span>
+              <span className="text-xs font-extrabold tracking-wider text-vermilion">
+                뱅커 패 (BANKER)
+              </span>
               <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-sm font-extrabold text-vermilion">
-                {lastHand ? lastHand.bankerScore : '-'}
+                {lastHand ? `${lastHand.bankerScore}점` : '-'}
               </span>
             </div>
             <div className="flex min-h-[104px] items-center justify-center gap-2">
               {lastHand ? (
                 lastHand.bankerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
               ) : (
-                <div className="deck" aria-label="카드 대기 중"><PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} /></div>
+                <div className="deck" aria-label="카드 대기 중">
+                  <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
+                </div>
               )}
             </div>
+            <p className="min-h-[18px] font-mono text-[11px] text-ink/85">
+              {lastHand ? describeBaccaratHand(lastHand.bankerCards) : '빨강 팀 패 (뱅커에 걸어 이겨도 내 승리!)'}
+            </p>
           </div>
         </div>
+
+        {lastHand && (
+          <p className="rounded-sm border border-ink/15 bg-paper/70 px-3 py-1.5 text-center text-[11px] text-ink">
+            {describeBaccaratThirdCard(lastHand)}
+          </p>
+        )}
 
         {banner && (
           <div
@@ -264,7 +294,7 @@ export const BaccaratGame: React.FC = () => {
           disabled={dealing}
         />
 
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 gap-2">
           {TARGETS.map((t) => (
             <button
               key={t.id}
@@ -274,18 +304,28 @@ export const BaccaratGame: React.FC = () => {
                 soundEngine.play('chip');
                 setTarget(t.id);
               }}
-              className={`rounded-sm border p-3.5 text-center transition ${t.cls} ${
+              className={`rounded-sm border p-3 text-center transition ${t.cls} ${
                 target === t.id
                   ? 'ring-2 ring-vermilion scale-[1.01]'
                   : 'opacity-80 hover:opacity-100'
               }`}
             >
-              <p className="text-xs font-extrabold text-ink">{t.label}</p>
-              <p className="mt-1 font-mono text-sm font-bold text-ink">{t.odds}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-ink">{t.edge}</p>
+              <p className="text-[11px] font-extrabold text-ink leading-tight">{t.label}</p>
+              <p className="mt-1 font-mono text-xs font-bold text-ink">{t.odds}</p>
+              <p className="mt-0.5 text-[10px] text-ink/80">{t.sub}</p>
             </button>
           ))}
         </div>
+
+        <p className="text-center text-[11px] text-ink">
+          <strong>{selectedTargetDef.label}</strong>에{' '}
+          <span className="font-mono font-bold">{effectiveWager.toLocaleString()}칩</span> 베팅 →
+          적중 시{' '}
+          <span className="font-mono font-extrabold text-jade">
+            {expectedReturn.toLocaleString()}칩
+          </span>{' '}
+          수령 (원금 포함)
+        </p>
 
         <button
           type="button"

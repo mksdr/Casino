@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flame, Radio, ArrowRight, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, Flame, HelpCircle, Radio, TrendingUp, Users } from 'lucide-react';
 import { GroupBet, GroupRound, Player, RouletteVariant } from '../adapters/types';
+import { useCasino } from '../context/CasinoContext';
 import { ChipSelector } from './ChipSelector';
 import { DieFace } from './DieFace';
 import { PlayingCard } from './PlayingCard';
@@ -11,6 +12,7 @@ import {
   formatBaccaratTarget,
 } from '../engine/baccarat';
 import { multiplierAtSeconds } from '../engine/crash';
+import { getGameGuide } from '../engine/gameGuides';
 import { GAME_META } from '../engine/mathInsights';
 import {
   formatRouletteBetLabel,
@@ -33,22 +35,28 @@ interface GroupRoundPanelProps {
 }
 
 const ROULETTE_QUICK_CHOICES: Array<{ kind: RouletteBetKind; label: string; odds: string; cls: string }> = [
-  { kind: 'red', label: '빨강 RED', odds: '1:1', cls: 'solid-bet bg-vermilion' },
-  { kind: 'black', label: '검정 BLACK', odds: '1:1', cls: 'solid-bet bg-ink' },
-  { kind: 'even', label: '짝수', odds: '1:1', cls: 'bg-paper border-ink/30' },
-  { kind: 'odd', label: '홀수', odds: '1:1', cls: 'bg-paper border-ink/30' },
-  { kind: 'dozen1', label: '1~12', odds: '2:1', cls: 'bg-paper border-ink/30' },
-  { kind: 'dozen2', label: '13~24', odds: '2:1', cls: 'bg-paper border-ink/30' },
-  { kind: 'dozen3', label: '25~36', odds: '2:1', cls: 'bg-paper border-ink/30' },
-  { kind: 'straight', label: '초록 0', odds: '35:1', cls: 'solid-bet bg-jade' },
+  { kind: 'red', label: '빨강 (RED)', odds: '2배 (1:1)', cls: 'solid-bet bg-vermilion' },
+  { kind: 'black', label: '검정 (BLACK)', odds: '2배 (1:1)', cls: 'solid-bet bg-ink' },
+  { kind: 'even', label: '짝수', odds: '2배 (1:1)', cls: 'bg-paper border-ink/30' },
+  { kind: 'odd', label: '홀수', odds: '2배 (1:1)', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen1', label: '1~12', odds: '3배 (2:1)', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen2', label: '13~24', odds: '3배 (2:1)', cls: 'bg-paper border-ink/30' },
+  { kind: 'dozen3', label: '25~36', odds: '3배 (2:1)', cls: 'bg-paper border-ink/30' },
+  { kind: 'straight', label: '초록 0', odds: '36배 (35:1)', cls: 'solid-bet bg-jade' },
 ];
 
 const SICBO_QUICK_CHOICES: Array<{ kind: SicBoBetKind; label: string; odds: string }> = [
-  { kind: 'small', label: '소 Small (4~10)', odds: '1:1' },
-  { kind: 'big', label: '대 Big (11~17)', odds: '1:1' },
-  { kind: 'odd', label: '홀 Odd', odds: '1:1' },
-  { kind: 'even', label: '짝 Even', odds: '1:1' },
-  { kind: 'any_triple', label: '임의 트리플', odds: '30:1' },
+  { kind: 'small', label: '소 · 합 4~10 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'big', label: '대 · 합 11~17 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'odd', label: '홀수 합 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'even', label: '짝수 합 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'any_triple', label: '아무 트리플 (같은 눈 3개)', odds: '31배 (30:1)' },
+];
+
+const BACCARAT_GROUP_CHOICES: Array<{ id: BaccaratBetTarget; label: string; odds: string }> = [
+  { id: 'player', label: '플레이어 승 (PLAYER)', odds: '2배 (1:1)' },
+  { id: 'tie', label: '무승부 (TIE)', odds: '9배 (8:1)' },
+  { id: 'banker', label: '뱅커 승 (BANKER)', odds: '1.95배 (0.95:1)' },
 ];
 
 export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
@@ -59,6 +67,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   onPlaceBet,
   onCashoutCrash,
 }) => {
+  const { openGuideModal } = useCasino();
   const [wager, setWager] = useState(Math.min(500, player.balance, tableLimit));
   const [selectedRoulette, setSelectedRoulette] = useState<{ kind: RouletteBetKind; value?: string }>({
     kind: 'red',
@@ -160,6 +169,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   };
 
   const rouletteVariant = (round.config?.rouletteVariant as RouletteVariant) ?? 'european';
+  const guide = getGameGuide(round.gameType, rouletteVariant);
   const resultPocket = (round.result?.pocket as RoulettePocket | undefined) ?? null;
   const baccaratResult = round.result as unknown as BaccaratHandOutcome | null;
   const sicBoResult = round.result as unknown as SicBoOutcome | null;
@@ -191,6 +201,24 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
           <Users className="h-3.5 w-3.5" />
           <span className="font-mono font-bold">{bets.length}건 베팅</span>
         </div>
+      </div>
+
+      {/* Quick Beginner Rule Strip for Group Round */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-ink/20 bg-paper/80 px-3 py-2 text-left text-xs text-ink">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="font-bold text-ink">{guide.oneLineGoal}</p>
+          <p className="text-[11px] text-ink/80">
+            <strong className="text-vermilion">주의:</strong> {guide.watchOut}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openGuideModal(round.gameType)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-vermilion/50 bg-vermilion/10 px-2.5 py-1 text-[11px] font-bold text-vermilion hover:bg-vermilion/20"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+          규칙·예시 보기
+        </button>
       </div>
 
       {/* ROULETTE GROUP */}
@@ -298,18 +326,19 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                 label="단체전 바카라 베팅"
               />
               <div className="grid grid-cols-3 gap-2">
-                {(['player', 'tie', 'banker'] as BaccaratBetTarget[]).map((t) => (
+                {BACCARAT_GROUP_CHOICES.map((opt) => (
                   <button
-                    key={t}
+                    key={opt.id}
                     type="button"
-                    onClick={() => setSelectedBaccarat(t)}
-                    className={`rounded-sm border py-3 text-xs font-bold transition ${
-                      selectedBaccarat === t
+                    onClick={() => setSelectedBaccarat(opt.id)}
+                    className={`rounded-sm border px-2 py-2.5 text-center transition ${
+                      selectedBaccarat === opt.id
                         ? 'border-ink bg-vermilion/20 text-ink ring-2 ring-vermilion'
                         : 'border-ink/25 bg-paper text-ink'
                     }`}
                   >
-                    {formatBaccaratTarget(t)}
+                    <div className="text-xs font-extrabold">{opt.label}</div>
+                    <div className="mt-0.5 font-mono text-[10px] font-bold">{opt.odds}</div>
                   </button>
                 ))}
               </div>
@@ -356,7 +385,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                 className="mt-2 w-full max-w-sm  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper "
               >
                 <TrendingUp className="h-5 w-5" />
-                지금 캐시아웃! ({Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩)
+                지금 멈추기 · 캐시아웃! ({Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩 수령)
               </button>
             )}
             {myCrashBet && myCrashBet.cashoutMultiplier && (

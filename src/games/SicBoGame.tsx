@@ -3,8 +3,9 @@ import { Dices, Trash2 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { DieFace } from '../components/DieFace';
-import { MathInsightPanel } from '../components/MathInsightPanel';
+import { GameInfoHeader } from '../components/GameInfoHeader';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
+import { summarizeSicBoPayout } from '../engine/beginnerHints';
 import { detectMathToast } from '../engine/mathInsights';
 import {
   evaluateSicBoBets,
@@ -17,15 +18,15 @@ import {
 } from '../engine/sicbo';
 
 const MAIN_BETS: Array<{ kind: SicBoBetKind; label: string; desc: string; odds: string }> = [
-  { kind: 'small', label: '소 SMALL', desc: '합 4~10 (트리플 제외)', odds: '1:1 · HE 2.78%' },
-  { kind: 'big', label: '대 BIG', desc: '합 11~17 (트리플 제외)', odds: '1:1 · HE 2.78%' },
-  { kind: 'odd', label: '홀 ODD', desc: '홀수 합 (트리플 제외)', odds: '1:1 · HE 2.78%' },
-  { kind: 'even', label: '짝 EVEN', desc: '짝수 합 (트리플 제외)', odds: '1:1 · HE 2.78%' },
+  { kind: 'small', label: '소 · 작은 합', desc: '합 4~10 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'big', label: '대 · 큰 합', desc: '합 11~17 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'odd', label: '홀수 합 (ODD)', desc: '홀수 (트리플 패배)', odds: '2배 (1:1)' },
+  { kind: 'even', label: '짝수 합 (EVEN)', desc: '짝수 (트리플 패배)', odds: '2배 (1:1)' },
   {
     kind: 'any_triple',
-    label: '임의 트리플',
-    desc: '111 ~ 666 모두 적중',
-    odds: '30:1 · HE 13.89%',
+    label: '아무 트리플',
+    desc: '같은 눈 3개 (111~666)',
+    odds: '31배 (30:1)',
   },
 ];
 
@@ -48,6 +49,7 @@ export const SicBoGame: React.FC = () => {
   const balance = currentPlayer?.balance ?? 0;
   const totalBetAmount = useMemo(() => bets.reduce((s, b) => s + b.amount, 0), [bets]);
   const maxRemaining = Math.max(0, Math.min(balance, tableLimit) - totalBetAmount);
+  const payoutPreview = useMemo(() => summarizeSicBoPayout(bets), [bets]);
 
   const addBet = (kind: SicBoBetKind, value?: number) => {
     if (rolling || !currentPlayer || currentPlayer.isBankrupt) return;
@@ -141,14 +143,14 @@ export const SicBoGame: React.FC = () => {
 
   return (
     <div className="game sicbo">
-      <MathInsightPanel gameType="sicbo" />
+      <GameInfoHeader gameType="sicbo" />
 
       {/* Dice Stage */}
       <div className="playfield rounded-sm p-5 flex flex-col items-center gap-4">
         <div className="flex w-full items-center justify-between">
           <div>
             <h2 className="font-display text-lg font-bold text-ink">SIC BO · 다이사이</h2>
-            <p className="text-[11px] text-ink">주사위 3개(216가지 경우의 수) 확률분포</p>
+            <p className="text-[11px] text-ink">주사위 3개 합계 또는 같은 눈(트리플) 맞히기</p>
           </div>
           <div className="rounded-sm border border-ink/35 bg-paper/75 px-3.5 py-1.5 text-right">
             <p className="text-[10px] text-ink">현재 합계</p>
@@ -216,7 +218,10 @@ export const SicBoGame: React.FC = () => {
         {/* Sum Bell Curve Grid (4..17) */}
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-ink">
-            합계 베팅 (괄호: 216가지 중 경우의 수 — 중앙 10·11이 가장 흔합니다)
+            합계 숫자 맞히기{' '}
+            <span className="font-normal text-[11px] text-ink/75">
+              (원금 포함 배수 · 가운데 10·11이 27/216로 가장 자주 나와요)
+            </span>
           </p>
           <div className="sums grid grid-cols-4 gap-1.5 sm:grid-cols-7">
             {Object.entries(SICBO_SUM_MULTIPLIERS).map(([sumStr, info]) => {
@@ -233,7 +238,7 @@ export const SicBoGame: React.FC = () => {
                   } disabled:opacity-40`}
                 >
                   <p className="font-mono text-sm font-extrabold text-ink">{sum}</p>
-                  <p className="font-mono text-[10px] text-ink">{info.odds}:1</p>
+                  <p className="font-mono text-[10px] text-ink">{info.odds + 1}배</p>
                   <p className="font-mono text-[9px] text-ink">({info.ways}/216)</p>
                   {placed && (
                     <span className="mt-0.5 inline-block rounded bg-vermilion px-1.5 font-mono text-[9px] font-extrabold text-paper">
@@ -249,7 +254,10 @@ export const SicBoGame: React.FC = () => {
         {/* Specific Triples */}
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-ink">
-            특정 트리플 (150:1 · 확률 1/216 · HE 30.09%)
+            특정 트리플 맞히기 · <span className="font-mono">151배 수령 (150:1)</span>{' '}
+            <span className="font-normal text-[11px] text-ink/75">
+              (확률 1/216 · 카지노 유리 30.09%)
+            </span>
           </p>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             {[1, 2, 3, 4, 5, 6].map((face) => {
@@ -298,6 +306,17 @@ export const SicBoGame: React.FC = () => {
               {Math.min(balance, tableLimit).toLocaleString()}
             </span>
           </div>
+          {payoutPreview && (
+            <p className="text-[11px] font-semibold text-jade">
+              적중 시 칸당 예상 수령액:{' '}
+              <span className="font-mono">
+                {payoutPreview.minReturn === payoutPreview.maxReturn
+                  ? `${payoutPreview.maxReturn.toLocaleString()} 칩`
+                  : `${payoutPreview.minReturn.toLocaleString()} ~ ${payoutPreview.maxReturn.toLocaleString()} 칩`}
+              </span>{' '}
+              (원금 포함)
+            </p>
+          )}
 
           <div className="flex gap-2">
             <button
