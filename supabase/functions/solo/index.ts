@@ -1,4 +1,4 @@
-import { advance } from '../../../src/engine/solo.ts';
+import { advance } from '../_shared/engine/solo.ts';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
