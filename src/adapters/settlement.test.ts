@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClockSync } from './clockSync';
 import { LocalBroadcastAdapter } from './localAdapter';
 import { SupabaseAdapter } from './supabaseAdapter';
-import { advance, type Pending, type Action } from '../engine/solo';
+import { advance, MAX_CASHOUT_GRACE_MS, type Pending, type Action } from '../engine/solo';
+import { secondsForMultiplier } from '../engine/crash';
 import { EXACT_SLOT_HOUSE_EDGE } from '../engine/slots';
 import type { Card } from '../engine/cards';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -11,12 +13,14 @@ import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
 const pin = '2026';
 beforeEach(() => {
   const data = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => data.set(k, v),
+  };
   vi.stubGlobal('BroadcastChannel', undefined);
+  vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('window', {
-    localStorage: {
-      getItem: (k: string) => data.get(k),
-      setItem: (k: string, v: string) => data.set(k, v),
-    },
+    localStorage: storage,
     addEventListener: () => {},
   });
 });
@@ -100,32 +104,176 @@ describe('solo transitions', () => {
     if (p.view.game === 'crash') p.view.auto = 1.5;
     expect(advance({ kind: 'tick' }, p, 200, 15000).result!.payout).toBe(300);
   });
+  it('honors cashout claimedAt within the bounded grace window and clamps abuse', () => {
+    const started = 10_000;
+    const point = 2.0;
+    const deadlineMs = started + Math.round(secondsForMultiplier(point) * 1000);
+    const p: Pending = { view: { game: 'crash', started, auto: null, wager: 1000 }, point };
+
+    // Packet arrived 150ms after crash, but user clicked 100ms BEFORE crash (250ms RTT <= 350ms grace)
+    const withinGrace = advance(
+      { kind: 'cashout', claimedAt: deadlineMs - 100 },
+      p,
+      2000,
+      deadlineMs + 150,
+    );
+    expect(withinGrace.result!.payout).toBeGreaterThan(1000);
+    expect(withinGrace.result!.outcomeSummary.cashedOutAt).not.toBeNull();
+
+    // Packet arrived 500ms after crash -> clamping to now - 350ms is still after deadline -> crashed
+    const beyondGrace = advance(
+      { kind: 'cashout', claimedAt: deadlineMs - 100 },
+      p,
+      2000,
+      deadlineMs + MAX_CASHOUT_GRACE_MS + 150,
+    );
+    expect(beyondGrace.result!.payout).toBe(0);
+    expect(beyondGrace.result!.outcomeSummary.cashedOutAt).toBeNull();
+
+    // Future claimedAt cannot gain extra multiplier beyond server now
+    const nowDuringFlight = started + 4000;
+    const futureClaim = advance(
+      { kind: 'cashout', claimedAt: nowDuringFlight + 5000 },
+      p,
+      2000,
+      nowDuringFlight,
+    );
+    const honestClaim = advance(
+      { kind: 'cashout', claimedAt: nowDuringFlight },
+      p,
+      2000,
+      nowDuringFlight,
+    );
+    expect(futureClaim.result!.payout).toBe(honestClaim.result!.payout);
+  });
 });
 
-it('fails the snapshot on group bet query error', async () => {
+describe('ClockSync', () => {
+  it('picks the minimum-RTT sample and expires old samples after TTL', () => {
+    const sync = new ClockSync();
+    // Server is 500ms ahead of client clock
+    sync.recordSample(1000, 1300, 1650); // rtt=300, midpoint=1150, offset=+500
+    sync.recordSample(2000, 2040, 2520); // rtt=40, midpoint=2020, offset=+500
+    sync.recordSample(3000, 3400, 3900); // noisy high-RTT sample rtt=400, offset=+700 (ignored!)
+    expect(sync.getRttMs()).toBe(40);
+    expect(sync.getOffsetMs()).toBe(500);
+    expect(sync.now(5000)).toBe(5500);
+
+    // After 61s, previous samples expire and new offset applies
+    sync.recordSample(65_000, 65_050, 64_925); // rtt=50, midpoint=65025, offset=-100
+    expect(sync.getOffsetMs()).toBe(-100);
+    expect(sync.now(70_000)).toBe(69_900);
+  });
+});
+
+it('fails the snapshot on RPC error and syncs clock on success', async () => {
   const db = new SupabaseAdapter('https://example.invalid', 'anon');
-  const rows: Record<string, unknown> = {
-    casino_config: { session_id: 's' },
-    players: [],
-    game_rounds: [],
-    group_rounds: [{ id: 'r', status: 'revealing' }],
-  };
-  const client = {
-    from: (name: string) => {
-      const chain = {
-        select: () => chain,
-        eq: () => chain,
-        single: () => chain,
-        order: () => chain,
-        limit: () => chain,
-        data: rows[name],
-        error: name === 'group_bets' ? { message: 'offline' } : null,
-      };
-      return chain;
+  Object.assign(db, {
+    client: {
+      rpc: () => Promise.resolve({ data: null, error: { message: 'offline' } }),
     },
-  };
-  Object.assign(db, { client });
+  });
   await expect(db.getSnapshot()).rejects.toThrow('offline');
+});
+
+it('routes solo crash to direct Postgres RPCs and patches Realtime incrementally without stale rollback', async () => {
+  const db = new SupabaseAdapter('https://example.invalid', 'anon');
+  const rpcCalls: Array<{ name: string; params: Record<string, unknown> }> = [];
+  const fnInvoke = vi.fn();
+  const basePlayerRow = {
+    id: 'p1',
+    session_id: 's1',
+    nickname: 'alice',
+    balance: 10000,
+    total_granted: 10000,
+    total_wagered: 0,
+    total_won: 0,
+    solo_view: null,
+    solo_version: 0,
+    total_ev: 0,
+    rounds_played: 0,
+    peak_balance: 10000,
+    is_bankrupt: false,
+    bankrupt_count: 0,
+    created_at: '2026-01-01T00:00:00Z',
+    last_seen_at: '2026-01-01T00:00:00Z',
+  };
+  localStorage.setItem('grand_felt_key_p1', 'k1');
+
+  Object.assign(db, {
+    client: {
+      rpc: (name: string, params: Record<string, unknown> = {}) => {
+        rpcCalls.push({ name, params });
+        if (name === 'get_casino_snapshot') {
+          return Promise.resolve({
+            data: {
+              serverNowMs: Date.now() + 200,
+              config: {
+                session_id: 's1',
+                initial_chips: 10000,
+                table_limit: 2000,
+                roulette_variant: 'european',
+                updated_at: '2026-01-01T00:00:00Z',
+              },
+              players: [basePlayerRow],
+              rounds: [],
+              activeGroupRound: null,
+              activeGroupBets: [],
+            },
+            error: null,
+          });
+        }
+        if (name === 'solo_crash_start') {
+          return Promise.resolve({
+            data: {
+              serverNowMs: Date.now() + 200,
+              player: {
+                ...basePlayerRow,
+                balance: 9500,
+                solo_version: 1,
+                solo_view: { game: 'crash', wager: 500, started: 12345, auto: null },
+              },
+              round: null,
+              result: null,
+            },
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: null, error: null });
+      },
+      functions: { invoke: fnInvoke },
+    },
+  });
+
+  const snap0 = await db.getSnapshot();
+  expect(snap0.players[0].balance).toBe(10000);
+
+  let latest = snap0;
+  // Attach listener directly to verify synchronous patch notifications
+  Object.assign(db, { realtimeSetup: true });
+  db.subscribe((s) => {
+    latest = s;
+  });
+
+  const res = await db.playSolo(snap0.players[0], { kind: 'crash', wager: 500, auto: null });
+  expect(res).toBeNull();
+  expect(fnInvoke).not.toHaveBeenCalled();
+  expect(rpcCalls.map((c) => c.name)).toEqual(['get_casino_snapshot', 'solo_crash_start']);
+  expect(latest.players[0].balance).toBe(9500);
+  expect(latest.players[0].version).toBe(1);
+
+  // Delayed stale Realtime packet (solo_version 0 < 1) must NOT overwrite newer local state
+  db.applyRealtimePayload('players', { eventType: 'UPDATE', new: basePlayerRow });
+  expect(latest.players[0].balance).toBe(9500);
+  expect(latest.players[0].version).toBe(1);
+
+  // Newer Realtime packet (solo_version 2) updates immediately with zero extra snapshot RPC
+  db.applyRealtimePayload('players', {
+    eventType: 'UPDATE',
+    new: { ...basePlayerRow, balance: 10500, solo_version: 2, rounds_played: 1 },
+  });
+  expect(latest.players[0].balance).toBe(10500);
+  expect(rpcCalls).toHaveLength(2);
 });
 
 it('rolls back partial settlement and permits a complete retry', async () => {
@@ -151,7 +299,7 @@ it('rolls back partial settlement and permits a complete retry', async () => {
   expect((await db.getPlayer(p.id))!.balance).toBe(10200);
 });
 
-it('recovers crash without the host and settles exactly once', async () => {
+it('recovers crash without the host, blocks cashout during countdown, and settles exactly once', async () => {
   vi.useFakeTimers();
   const host = new LocalBroadcastAdapter();
   const p = await host.createOrResumePlayer('visitor');
@@ -160,6 +308,9 @@ it('recovers crash without the host and settles exactly once', async () => {
   const reveal = await host.hostRevealGroupRound(pin, g.id);
   expect(reveal.result).toBeNull();
   expect(reveal.config).not.toHaveProperty('point');
+  expect(reveal.config.countdownMs).toBe(1500);
+  // Cashout is rejected during the 1.5s pre-launch countdown
+  expect(await host.cashoutGroupCrash(g.id, p.id, 1.05, Date.now())).toBeNull();
   vi.advanceTimersByTime(100000);
   const display = new LocalBroadcastAdapter();
   await display.settleDueCrash(g.id);

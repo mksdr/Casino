@@ -1,4 +1,4 @@
-import { advance, type Action, type Pending } from '../engine/solo';
+import { advance, MAX_CASHOUT_GRACE_MS, type Action, type Pending } from '../engine/solo';
 import {
   generateCrashPoint,
   secondsForMultiplier,
@@ -141,6 +141,10 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     if (pin.trim() !== DEFAULT_LOCAL_HOST_PIN) {
       throw new Error('호스트 PIN이 올바르지 않습니다. (로컬 기본 PIN: 2026)');
     }
+  }
+
+  public getServerNow(): number {
+    return Date.now();
   }
 
   public async getSnapshot(): Promise<CasinoSnapshot> {
@@ -324,6 +328,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     groupRoundId: string,
     playerId: string,
     _multiplier: number,
+    claimedAtMs?: number,
   ): Promise<GroupBet | null> {
     const state = readState();
     const gr = state.groupRounds.find((g) => g.id === groupRoundId);
@@ -338,10 +343,20 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     );
     if (!bet) return null;
 
-    if (state.crash?.id !== gr.id || Date.now() >= state.crash.deadline) return null;
-    bet.cashoutMultiplier = Math.max(
-      1.01,
-      multiplierAtSeconds((Date.now() - Number(gr.config.startedAtMs)) / 1000),
+    const nowMs = Date.now();
+    const startedAtMs = Number(gr.config.startedAtMs);
+    if (!Number.isFinite(startedAtMs) || nowMs < startedAtMs) return null;
+    if (state.crash?.id !== gr.id || state.crash.point <= 1.0) return null;
+
+    const effectiveMs =
+      typeof claimedAtMs === 'number' && Number.isFinite(claimedAtMs)
+        ? Math.max(startedAtMs, Math.min(nowMs, Math.max(nowMs - MAX_CASHOUT_GRACE_MS, claimedAtMs)))
+        : nowMs;
+    if (effectiveMs >= state.crash.deadline) return null;
+
+    bet.cashoutMultiplier = Math.min(
+      state.crash.point,
+      Math.max(1.01, multiplierAtSeconds((effectiveMs - startedAtMs) / 1000)),
     );
     this.writeState(state);
     return { ...bet };
@@ -451,13 +466,14 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     if (!['betting', 'locked'].includes(gr.status)) throw new Error('이미 공개된 라운드입니다.');
     if (gr.gameType === 'crash') {
       const point = generateCrashPoint(),
-        startedAtMs = Date.now();
+        countdownMs = 1500,
+        startedAtMs = Date.now() + countdownMs;
       state.crash = {
         id: gr.id,
         point,
         deadline: startedAtMs + secondsForMultiplier(point) * 1000,
       };
-      revealConfig = { startedAtMs };
+      revealConfig = { startedAtMs, countdownMs };
       result = null;
     }
     gr.status = 'revealing';
@@ -477,7 +493,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     if (
       !crash ||
       crash.id !== id ||
-      Date.now() < crash.deadline ||
+      Date.now() < crash.deadline + MAX_CASHOUT_GRACE_MS ||
       !state.groupRounds.some((g) => g.id === id && g.status === 'revealing')
     )
       return;

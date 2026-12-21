@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Rocket, TrendingUp } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
@@ -6,18 +6,37 @@ import { GameInfoHeader } from '../components/GameInfoHeader';
 import { useCasino } from '../context/CasinoContext';
 import { evaluateCrashBet, multiplierAtSeconds, secondsForMultiplier } from '../engine/crash';
 import { detectMathToast } from '../engine/mathInsights';
+import type { Settlement } from '../engine/solo';
 
-type CrashPhase = 'idle' | 'flying' | 'cashed_out' | 'crashed';
+type CrashPhase = 'idle' | 'flying' | 'cashing_out' | 'cashed_out' | 'crashed';
+
+interface OptimisticLaunch {
+  wager: number;
+  auto: number | null;
+  startedMs: number;
+}
+
+interface PendingCashout {
+  mult: number;
+  elapsedSec: number;
+  claimedAtMs: number;
+}
 
 export const CrashGame: React.FC = () => {
-  const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
+  const { snapshot, currentPlayer, playSolo, getServerNow, pushToast } = useCasino();
   const [wager, setWager] = useState(500);
   const [autoCashout, setAutoCashout] = useState<string>('2.00');
   const [useAuto, setUseAuto] = useState(false);
 
   const flight = currentPlayer?.solo?.game === 'crash' ? currentPlayer.solo : null;
+  const [launching, setLaunching] = useState<OptimisticLaunch | null>(null);
+  const [cashingOut, setCashingOut] = useState<PendingCashout | null>(null);
   const [lastPhase, setPhase] = useState<CrashPhase>('idle');
-  const phase = flight ? 'flying' : lastPhase;
+  const phase: CrashPhase = cashingOut
+    ? 'cashing_out'
+    : flight || launching
+      ? 'flying'
+      : lastPhase;
   const [currentMult, setCurrentMult] = useState(1.0);
   const [crashPoint, setCrashPoint] = useState<number | null>(null);
   const [cashedAt, setCashedAt] = useState<number | null>(null);
@@ -26,6 +45,25 @@ export const CrashGame: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const cashingOutRef = useRef(false);
+  const settledFlightRef = useRef<number | null>(null);
+  const currentPlayerIdRef = useRef<string | null>(currentPlayer?.id ?? null);
+  currentPlayerIdRef.current = currentPlayer?.id ?? null;
+  const activeFlightStartRef = useRef<number | null>(flight?.started ?? launching?.startedMs ?? null);
+  activeFlightStartRef.current = flight?.started ?? launching?.startedMs ?? null;
+  const playSoloRef = useRef(playSolo);
+  playSoloRef.current = playSolo;
+  const getServerNowRef = useRef(getServerNow);
+  getServerNowRef.current = getServerNow;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
 
@@ -37,7 +75,7 @@ export const CrashGame: React.FC = () => {
   const lastFrame = useRef<[number, number, CrashPhase]>([0, 1, 'idle']);
   const colors = useRef({ ink: '', red: '', jade: '' });
 
-  const drawCurve = (elapsedSec: number, mult: number, status: CrashPhase) => {
+  const drawCurve = useCallback((elapsedSec: number, mult: number, status: CrashPhase) => {
     lastFrame.current = [elapsedSec, mult, status];
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -81,7 +119,10 @@ export const CrashGame: React.FC = () => {
     }
     ctx.lineTo(toX(elapsedSec), h - padB);
     ctx.closePath();
-    ctx.fillStyle = colors.current.red;
+    ctx.fillStyle =
+      status === 'cashed_out' || status === 'cashing_out'
+        ? colors.current.jade
+        : colors.current.red;
     ctx.fill();
     ctx.globalAlpha = 1;
 
@@ -94,7 +135,11 @@ export const CrashGame: React.FC = () => {
       else ctx.lineTo(toX(t), toY(m));
     }
     ctx.strokeStyle =
-      status === 'crashed' ? colors.current.red : status === 'cashed_out' ? colors.current.jade : colors.current.ink;
+      status === 'crashed'
+        ? colors.current.red
+        : status === 'cashed_out' || status === 'cashing_out'
+          ? colors.current.jade
+          : colors.current.ink;
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
@@ -103,7 +148,7 @@ export const CrashGame: React.FC = () => {
     ctx.arc(toX(elapsedSec), toY(mult), 5.5, 0, Math.PI * 2);
     ctx.fillStyle = ctx.strokeStyle;
     ctx.fill();
-  };
+  }, []);
 
   React.useLayoutEffect(() => {
     const root = document.documentElement;
@@ -123,118 +168,257 @@ export const CrashGame: React.FC = () => {
       observer.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, []);
+  }, [drawCurve]);
 
-  const finalizeRound = async (
-    betWager: number,
-    cp: number,
-    cashoutMult: number | null,
-    finalPhase: 'cashed_out' | 'crashed',
-  ) => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    setPhase(finalPhase);
-    setCrashPoint(cp);
-    setCashedAt(cashoutMult);
-    setHistory((prev) => [cp, ...prev].slice(0, 14));
-
-    const res = evaluateCrashBet(betWager, cp, cashoutMult);
-    if (res.won) {
-      soundEngine.play(cashoutMult && cashoutMult >= 4 ? 'jackpot' : 'win');
-      setBanner({
-        text: `${cashoutMult?.toFixed(2)}x 캐시아웃 성공! +${res.netProfit.toLocaleString()} 칩 (실제 크래시 지점: ${cp.toFixed(2)}x)`,
-        tone: 'win',
-      });
-    } else {
-      soundEngine.play('crash');
-      setBanner({
-        text: `${cp.toFixed(2)}x에서 크래시! -${betWager.toLocaleString()} 칩`,
-        tone: 'loss',
-      });
-    }
-
-    pushToast(
-      detectMathToast({
-        gameType: 'crash',
-        wager: betWager,
-        prevWager: prevWagerRef.current,
-        prevLost: prevLostRef.current,
-        tableLimit,
-        netProfit: res.netProfit,
-        payout: res.payout,
-        meta: { crashPoint: cp, cashedOutAt: cashoutMult ?? 0 },
-      }),
-    );
-
-    prevWagerRef.current = betWager;
-    prevLostRef.current = res.netProfit < 0;
-  };
-
-  const run = async (kind: 'crash' | 'tick' | 'cashout') => {
-    try {
-      if (kind === 'crash') {
-        setBanner(null);
-        setPhase('idle');
-        setCurrentMult(1);
-        setCrashPoint(null);
-        setCashedAt(null);
-        soundEngine.play('spin');
+  const finalizeRound = useCallback(
+    (
+      betWager: number,
+      cp: number,
+      cashoutMult: number | null,
+      finalPhase: 'cashed_out' | 'crashed',
+    ) => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
-      const result = await playSolo(
-        kind === 'crash'
-          ? {
-              kind,
-              wager: effectiveWager,
-              auto: useAuto ? Math.max(1.05, Number(autoCashout) || 2) : null,
-            }
-          : { kind },
+      setPhase(finalPhase);
+      setCrashPoint(cp);
+      setCashedAt(cashoutMult);
+      setHistory((prev) => [cp, ...prev].slice(0, 14));
+
+      const res = evaluateCrashBet(betWager, cp, cashoutMult);
+      if (res.won) {
+        soundEngine.play(cashoutMult && cashoutMult >= 4 ? 'jackpot' : 'win');
+        setBanner({
+          text: `${cashoutMult?.toFixed(2)}x 캐시아웃 성공! +${res.netProfit.toLocaleString()} 칩 (실제 크래시 지점: ${cp.toFixed(2)}x)`,
+          tone: 'win',
+        });
+      } else {
+        soundEngine.play('crash');
+        setBanner({
+          text: `${cp.toFixed(2)}x에서 크래시! -${betWager.toLocaleString()} 칩`,
+          tone: 'loss',
+        });
+      }
+
+      pushToast(
+        detectMathToast({
+          gameType: 'crash',
+          wager: betWager,
+          prevWager: prevWagerRef.current,
+          prevLost: prevLostRef.current,
+          tableLimit,
+          netProfit: res.netProfit,
+          payout: res.payout,
+          meta: { crashPoint: cp, cashedOutAt: cashoutMult ?? 0 },
+        }),
       );
-      if (!result) return;
-      const cp = Number(result.outcomeSummary.crashPoint),
-        cashout = result.outcomeSummary.cashedOutAt as number | null;
-      const end = cashout ? 'cashed_out' : 'crashed';
-      setCurrentMult(cashout ?? cp);
-      drawCurve(secondsForMultiplier(cashout ?? cp), cashout ?? cp, end);
-      await finalizeRound(result.wager, cp, cashout, end);
-    } catch (err) {
-      setBanner({ text: String(err), tone: 'loss' });
-    }
-  };
+
+      prevWagerRef.current = betWager;
+      prevLostRef.current = res.netProfit < 0;
+    },
+    [pushToast, tableLimit],
+  );
+
+  const settleFromResult = useCallback(
+    (result: Settlement) => {
+      const cp = Number(result.outcomeSummary.crashPoint);
+      const rawCashout = result.outcomeSummary.cashedOutAt;
+      const cashout = rawCashout != null ? Number(rawCashout) : null;
+      const end: 'cashed_out' | 'crashed' = cashout ? 'cashed_out' : 'crashed';
+      const displayMult = cashout ?? cp;
+      setCurrentMult(displayMult);
+      drawCurve(secondsForMultiplier(displayMult), displayMult, end);
+      finalizeRound(result.wager, cp, cashout, end);
+    },
+    [drawCurve, finalizeRound],
+  );
+
+  const settleRef = useRef(settleFromResult);
+  settleRef.current = settleFromResult;
+
+  // Live animation (optimistic on launch -> seamlessly synced to server flight.started) + smart tick polling
   useEffect(() => {
-    if (!flight) return;
-    const tick = () => {
+    if (cashingOut) {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+
+    const activeStartMs = flight ? flight.started : launching?.startedMs ?? null;
+    if (activeStartMs === null) return;
+
+    const maxSeconds = secondsForMultiplier(500);
+    const animate = () => {
       const elapsed = Math.min(
-        secondsForMultiplier(500),
-        Math.max(0, (Date.now() - flight.started) / 1000),
+        maxSeconds,
+        Math.max(0, (getServerNowRef.current() - activeStartMs) / 1000),
       );
       const m = multiplierAtSeconds(elapsed);
       setCurrentMult(m);
       drawCurve(elapsed, m, 'flying');
-      rafRef.current = requestAnimationFrame(tick);
+      rafRef.current = requestAnimationFrame(animate);
     };
-    tick();
-    let polling = false;
-    const timer = setInterval(async () => {
-      if (polling) return;
-      polling = true;
-      try {
-        await run('tick');
-      } finally {
-        polling = false;
-      }
-    }, 450);
-    return () => {
-      clearInterval(timer);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [flight?.started, currentPlayer?.version]);
-  const handleLaunch = () => run('crash');
-  const handleCashout = () => run('cashout');
+    animate();
 
-  const parsedAuto = Math.max(1.05, Number(flight?.auto ?? autoCashout) || 2);
-  const autoPreviewReturn = Math.floor((flight?.wager ?? effectiveWager) * parsedAuto);
+    // Only poll server ticks once the flight is confirmed on the server
+    if (!flight) {
+      return () => {
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+      };
+    }
+
+    const flightStarted = flight.started;
+    const flightPlayerId = currentPlayerIdRef.current;
+    let cancelled = false;
+    let tickInFlight = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let autoTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const runTick = async () => {
+      if (cancelled || cashingOutRef.current || tickInFlight) return;
+      tickInFlight = true;
+      try {
+        const result = await playSoloRef.current({ kind: 'tick' });
+        if (result) {
+          // Realtime이나 어댑터 패치로 flight가 먼저 비워져 cleanup(cancelled=true)이
+          // 실행됐더라도, 같은 참가자·동일 비행의 정산 결과는 유실하지 않고 1회 반영합니다.
+          if (
+            mountedRef.current &&
+            !cashingOutRef.current &&
+            currentPlayerIdRef.current === flightPlayerId &&
+            (activeFlightStartRef.current === null ||
+              activeFlightStartRef.current === flightStarted) &&
+            settledFlightRef.current !== flightStarted
+          ) {
+            settledFlightRef.current = flightStarted;
+            settleRef.current(result);
+          }
+          return;
+        }
+        if (cancelled || cashingOutRef.current) return;
+      } catch {
+        // Ignore transient background tick errors while flying
+      } finally {
+        tickInFlight = false;
+      }
+      if (!cancelled && !cashingOutRef.current) {
+        pollTimer = setTimeout(runTick, 350);
+      }
+    };
+
+    pollTimer = setTimeout(runTick, 350);
+
+    // Trigger exact one-shot check right when synced clock hits auto-cashout target
+    if (flight.auto !== null) {
+      const targetMs = flight.started + Math.round(secondsForMultiplier(flight.auto) * 1000);
+      const delayMs = Math.max(20, targetMs - getServerNowRef.current() + 20);
+      autoTimer = setTimeout(runTick, delayMs);
+    }
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+      if (autoTimer) clearTimeout(autoTimer);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [flight?.started, flight?.auto, launching?.startedMs, cashingOut, drawCurve]);
+
+  const handleLaunch = async () => {
+    if (
+      launching ||
+      flight ||
+      cashingOut ||
+      effectiveWager <= 0 ||
+      !currentPlayer ||
+      currentPlayer.isBankrupt
+    ) {
+      return;
+    }
+
+    const betWager = effectiveWager;
+    const autoTarget = useAuto ? Math.max(1.05, Number(autoCashout) || 2) : null;
+    const optimisticStart = getServerNow();
+
+    setBanner(null);
+    setPhase('idle');
+    setCurrentMult(1);
+    setCrashPoint(null);
+    setCashedAt(null);
+    setLaunching({ wager: betWager, auto: autoTarget, startedMs: optimisticStart });
+    soundEngine.play('spin');
+
+    try {
+      const result = await playSolo({
+        kind: 'crash',
+        wager: betWager,
+        auto: autoTarget,
+      });
+      setLaunching(null);
+      if (result) {
+        settleFromResult(result);
+      }
+    } catch (err) {
+      setLaunching(null);
+      setCurrentMult(1);
+      drawCurve(0, 1, 'idle');
+      setBanner({
+        text: err instanceof Error ? err.message : String(err),
+        tone: 'loss',
+      });
+    }
+  };
+
+  const handleCashout = async () => {
+    if (!flight || cashingOutRef.current) return;
+
+    cashingOutRef.current = true;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const claimedAtMs = getServerNow();
+    const elapsedSec = Math.max(0, (claimedAtMs - flight.started) / 1000);
+    const frozenMult = Math.max(1.01, multiplierAtSeconds(elapsedSec));
+
+    setCashingOut({ mult: frozenMult, elapsedSec, claimedAtMs });
+    setCurrentMult(frozenMult);
+    drawCurve(elapsedSec, frozenMult, 'cashing_out');
+    soundEngine.play('chip');
+
+    const flightStarted = flight.started;
+    try {
+      const result = await playSolo({ kind: 'cashout', claimedAt: claimedAtMs });
+      cashingOutRef.current = false;
+      setCashingOut(null);
+      if (result && settledFlightRef.current !== flightStarted) {
+        settledFlightRef.current = flightStarted;
+        settleFromResult(result);
+      }
+    } catch (err) {
+      cashingOutRef.current = false;
+      setCashingOut(null);
+      setBanner({
+        text: err instanceof Error ? err.message : String(err),
+        tone: 'loss',
+      });
+    }
+  };
+
+  const activeWager = flight?.wager ?? launching?.wager ?? effectiveWager;
+  const activeAuto = flight ? flight.auto : launching ? launching.auto : useAuto ? Number(autoCashout) || 2 : null;
+  const parsedAuto = Math.max(1.05, Number(activeAuto ?? autoCashout) || 2);
+  const autoPreviewReturn = Math.floor(activeWager * parsedAuto);
+  const isFlightActive = phase === 'flying' || phase === 'cashing_out';
 
   return (
     <div className="game crash">
@@ -281,16 +465,21 @@ export const CrashGame: React.FC = () => {
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p
-                className={`font-mono text-5xl sm:text-6xl font-extrabold tabular-nums  ${
+                className={`font-mono text-5xl sm:text-6xl font-extrabold tabular-nums ${
                   phase === 'crashed'
                     ? 'text-vermilion'
-                    : phase === 'cashed_out'
+                    : phase === 'cashed_out' || phase === 'cashing_out'
                       ? 'text-jade'
                       : 'text-ink'
                 }`}
               >
                 {currentMult.toFixed(2)}x
               </p>
+              {phase === 'cashing_out' && cashingOut && (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-extrabold text-jade">
+                  {cashingOut.mult.toFixed(2)}x 캐시아웃 확정 중...
+                </span>
+              )}
               {phase === 'crashed' && (
                 <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-3 py-0.5 text-xs font-extrabold text-vermilion">
                   <Flame className="h-3.5 w-3.5" />
@@ -322,10 +511,10 @@ export const CrashGame: React.FC = () => {
         <div className="print-panel rounded-sm p-5 lg:col-span-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <ChipSelector
-              value={flight?.wager ?? effectiveWager}
+              value={activeWager}
               onChange={setWager}
               maxAllowed={maxAllowed}
-              disabled={phase === 'flying'}
+              disabled={isFlightActive}
             />
 
             <div className="rounded-sm border border-ink/20 bg-paper/70 p-3.5 space-y-2.5">
@@ -333,8 +522,8 @@ export const CrashGame: React.FC = () => {
                 <span>자동 멈추기 (자동 캐시아웃)</span>
                 <input
                   type="checkbox"
-                  checked={flight ? flight.auto !== null : useAuto}
-                  disabled={phase === 'flying'}
+                  checked={flight ? flight.auto !== null : launching ? launching.auto !== null : useAuto}
+                  disabled={isFlightActive}
                   onChange={(e) => setUseAuto(e.target.checked)}
                   className="h-4 w-4 accent-vermilion"
                 />
@@ -348,8 +537,8 @@ export const CrashGame: React.FC = () => {
                   step="0.1"
                   min="1.05"
                   max="100"
-                  disabled={!useAuto || phase === 'flying'}
-                  value={flight?.auto ?? autoCashout}
+                  disabled={!useAuto || isFlightActive}
+                  value={flight?.auto ?? launching?.auto ?? autoCashout}
                   onChange={(e) => setAutoCashout(e.target.value)}
                   className="w-full rounded-sm border border-ink/30 bg-paper px-3 py-2 font-mono text-sm text-ink outline-none disabled:opacity-40"
                 />
@@ -360,7 +549,7 @@ export const CrashGame: React.FC = () => {
                   <button
                     key={preset}
                     type="button"
-                    disabled={phase === 'flying'}
+                    disabled={isFlightActive}
                     onClick={() => {
                       setUseAuto(true);
                       setAutoCashout(preset);
@@ -371,7 +560,7 @@ export const CrashGame: React.FC = () => {
                   </button>
                 ))}
               </div>
-              {(flight ? flight.auto !== null : useAuto) && (
+              {(flight ? flight.auto !== null : launching ? launching.auto !== null : useAuto) && (
                 <p className="text-[11px] font-semibold text-jade">
                   목표 도달 시 예상 수령:{' '}
                   <span className="font-mono">{autoPreviewReturn.toLocaleString()} 칩</span>
@@ -380,15 +569,19 @@ export const CrashGame: React.FC = () => {
             </div>
           </div>
 
-          {phase === 'flying' ? (
+          {isFlightActive ? (
             <button
               type="button"
+              disabled={!flight || !!cashingOut}
               onClick={handleCashout}
-              className="w-full  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper hover:brightness-110"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper hover:brightness-110 disabled:opacity-65"
             >
               <TrendingUp className="h-5 w-5" />
-              지금 멈추기 · 캐시아웃! (
-              {Math.floor((flight?.wager ?? effectiveWager) * currentMult).toLocaleString()} 칩 수령)
+              {cashingOut
+                ? `${cashingOut.mult.toFixed(2)}x 캐시아웃 확정 중...`
+                : !flight
+                  ? '발사 연결 중...'
+                  : `지금 멈추기 · 캐시아웃! (${Math.floor(activeWager * currentMult).toLocaleString()} 칩 수령)`}
             </button>
           ) : (
             <button
