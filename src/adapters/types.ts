@@ -1,10 +1,8 @@
 import type { Action, SoloView, Settlement } from '../engine/solo.ts';
-export type GameType =
-  'roulette' | 'baccarat' | 'crash' | 'sicbo' | 'blackjack' | 'slots' | 'videopoker';
+import type { GameType, RouletteVariant } from '../../supabase/functions/_shared/engine/types.ts';
+export type { GameType, RouletteVariant };
 
 export type GroupGameType = 'roulette' | 'baccarat' | 'crash' | 'sicbo';
-
-export type RouletteVariant = 'european' | 'american';
 
 export type GroupRoundStatus = 'betting' | 'locked' | 'revealing' | 'settled';
 

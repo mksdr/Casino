@@ -52,7 +52,7 @@ pnpm build
 ## Supabase 온라인 연동 (최대 ~10개 기기)
 
 1. [Supabase](https://supabase.com)에서 무료 프로젝트를 생성합니다. 한국 현장 이용 시 네트워크 지연을 최소화하기 위해 **서울(`ap-northeast-2`)** 리전을 권장합니다.
-2. 새 프로젝트에는 Supabase CLI 3.7.0으로 저장소의 [마이그레이션](./supabase/migrations)을 적용합니다. 이미 데이터가 있는 프로젝트는 [CI/CD 전환 절차](#기존-운영-db를-cicd로-전환)를 먼저 따릅니다.
+2. 새 프로젝트에는 Supabase CLI 3.7.0으로 저장소의 [마이그레이션](./supabase/migrations)을 적용합니다. 이미 운영 중인 프로젝트는 [자동 배포 및 CI/CD](#자동-배포-및-cicd-github-시크릿-0개)를 먼저 확인합니다.
 
    ```powershell
    supabase link --project-ref YOUR_PROJECT_REF
@@ -65,7 +65,7 @@ pnpm build
      set host_pin_hash = encode(extensions.digest('원하는4자리PIN', 'sha256'), 'hex')
      where id = 1;
      ```
-3. 프로젝트 루트에서 Supabase CLI로 개인전 서버 함수를 배포합니다. 함수가 공유하는 `src/engine/solo.ts`와 관련 게임 엔진이 바뀌면 다시 배포하세요.
+3. 프로젝트 루트에서 Supabase CLI로 개인전 서버 함수를 배포합니다. 함수가 공유하는 게임 엔진 원본은 `supabase/functions/_shared/engine/`에 있으며(`src/engine/`에서 re-export), 아래 Supabase GitHub 연동을 켜 두면 `main` 푸시 시 자동으로 배포됩니다.
 
    ```powershell
    supabase functions deploy solo --remote=YOUR_PROJECT_REF
@@ -89,54 +89,44 @@ pnpm build
 
 ---
 
-## 정적 웹 배포 (Vercel / Netlify)
+## 자동 배포 및 CI/CD (GitHub 시크릿 0개)
 
-SPA 라우팅(`/display`, `/host`) 설정 파일(`vercel.json`, `public/_redirects`)이 이미 포함되어 있습니다.
+SPA 라우팅(`/display`, `/host`) 설정 파일(`vercel.json`, `public/_redirects`)이 이미 포함되어 있습니다. 부스·수업 현장에서는 대형 모니터에 `/display`, 운영자 기기에 `/host`, 참가자들에게는 `/` 주소의 QR 코드를 공유할 수 있습니다.
 
-Vercel 운영 배포는 아래 GitHub Actions 워크플로를 사용합니다. Netlify를 사용하는 경우 GitHub 저장소를 연결하고 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 환경 변수로 등록합니다. 부스·수업 현장에서는 대형 모니터에 `/display`, 운영자 기기에 `/host`, 참가자들에게는 `/` 주소의 QR 코드를 공유할 수 있습니다.
+본 저장소는 GitHub Environment에 시크릿을 하나씩 등록하는 대신, **Vercel · Supabase 공식 네이티브 GitHub 연동**과 **시크릿 없는 GitHub Actions CI**를 조합해 사용합니다.
 
-## GitHub Actions CI/CD
+### 1. GitHub Actions (순수 CI 검증 · 시크릿 0개)
 
-[`CI/CD` 워크플로](./.github/workflows/ci-cd.yml)는 `main` 대상 PR과 `main` 푸시에서 `App checks`와 `Database checks`를 실행합니다. DB 검증은 러너의 임시 Supabase DB에서 마이그레이션과 SQL 회귀 테스트를 실행합니다. GitHub 브랜치 보호 기능을 사용할 수 있으면 두 검사를 `main`의 필수 검사로 설정합니다.
+[`CI` 워크플로](./.github/workflows/ci-cd.yml)는 `main` 대상 PR과 `main` 푸시에서 자동으로 실행되며 별도 시크릿이나 GitHub Environment 설정이 필요하지 않습니다.
 
-### 운영 설정
+- **App checks**: `pnpm typecheck`, `pnpm test`, `pnpm build`, 그리고 `supabase/functions/` 내부 import 경계 검사
+- **Database checks**: 러너의 임시 Supabase DB에서 [마이그레이션](./supabase/migrations) 적용 후 [regression.sql](./supabase/regression.sql) 회귀 테스트 실행
 
-GitHub에 `production` 환경을 만들고 배포 브랜치를 `main`으로 제한합니다. 아래 값은 해당 환경에 등록합니다.
+GitHub 저장소의 **Settings → Branches / Rulesets**에서 `main` 브랜치에 `App checks`와 `Database checks`를 필수 상태 검사로 지정하면 검증을 통과한 변경만 `main`에 머지됩니다.
 
-| 유형 | 이름 | 값 |
-| --- | --- | --- |
-| 변수 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | 기존 Vercel 운영 프로젝트의 팀 또는 계정 ID와 프로젝트 ID |
-| 변수 | `SUPABASE_PROJECT_REF` | 기존 Supabase 운영 프로젝트 ref |
-| 시크릿 | `VERCEL_TOKEN` | 운영 프로젝트에 배포할 수 있는 Vercel 토큰 |
-| 시크릿 | `SUPABASE_ACCESS_TOKEN` | 운영 프로젝트에 Edge Function을 배포할 수 있는 토큰 |
-| 시크릿 | `SUPABASE_DB_URL` | 운영 DB의 Session pooler 연결 문자열. 포트는 `5432`이며 URI에 `sslmode=require`를 포함합니다. 러너에서 접근 가능한 경우 Direct connection도 사용할 수 있습니다. |
-| 시크릿 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel 배포 후보가 Deployment Protection으로 보호될 때 사용하는 Automation Bypass 값 |
+### 2. Vercel 자동 배포 (프론트엔드)
 
-Vercel의 Production 환경에 `VITE_SUPABASE_URL`(형식 `https://<project-ref>.supabase.co`)과 `VITE_SUPABASE_ANON_KEY`(publishable 또는 legacy anon 키)를 설정합니다. 기본 Vercel Git 배포는 `vercel.json`에서 비활성화합니다.
+1. Vercel 대시보드에서 이 GitHub 저장소를 연결합니다. `main` 푸시 시 Production 배포, PR마다 Preview 배포가 자동으로 생성됩니다.
+2. 환경 변수는 아래 두 방식 중 하나를 사용합니다(둘 다 호환됩니다):
+   - **자동 동기화(권장)**: Vercel **Settings → Integrations → Supabase**에서 기존 Supabase 프로젝트를 연결하면 `NEXT_PUBLIC_SUPABASE_URL`과 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`(또는 `NEXT_PUBLIC_SUPABASE_ANON_KEY`)가 자동 동기화되며, [`vite.config.ts`](./vite.config.ts)가 빌드 시점에 안전하게 공개 키만 매핑합니다(`sb_secret_` / `service_role` 키는 차단).
+   - **직접 등록**: Vercel Production 환경에 `VITE_SUPABASE_URL`과 `VITE_SUPABASE_ANON_KEY`를 직접 입력합니다.
+3. Preview 환경에는 Supabase 변수를 비워 두면 PR 미리보기가 운영 DB를 건드리지 않고 안전하게 로컬 멀티탭 모드로 동작합니다.
 
-### 기존 운영 DB를 CI/CD로 전환
+*(Netlify를 사용하는 경우에도 GitHub 저장소를 연결하고 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 환경 변수로 등록하면 됩니다.)*
 
-1. 운영 DB 백업과 복구 절차를 확인합니다. 기준을 등록하기 전까지 GitHub **저장소 변수** `CASINO_PRODUCTION_ENABLED`를 비워 둡니다.
-2. Supabase CLI 3.7.0에서 운영 프로젝트의 마이그레이션 목록과 스키마를 읽기 전용으로 확인합니다. [기준 마이그레이션](./supabase/migrations/20261221000000_casino_baseline.sql)을 적용한 테스트 DB와 비교합니다. 테이블과 함수 외에도 RLS 정책, 권한, 확장, Realtime publication, `casino_config`와 `casino_secrets`의 필수 행이 있는지 확인합니다. 기존 운영 설정과 데이터는 보존합니다. 차이나 기존 이력이 있으면 조정할 내용을 검토한 뒤 별도 마이그레이션으로 처리합니다.
+### 3. Supabase 자동 배포 (DB 마이그레이션 & Edge Function · Free 플랜 지원)
 
-   ```powershell
-   supabase link --project-ref YOUR_PRODUCTION_PROJECT_REF
-   supabase migration list --remote
-   supabase db diff --remote --schema public
-   ```
+Supabase의 공식 GitHub Integration(`Deploy to production`)은 Free 플랜에서도 동작합니다(PR별 Preview DB Branching만 Pro 플랜 전용).
 
-3. 기준 스키마와 운영이 일치하고 기준 버전이 운영 이력에 없는 경우, 이미 적용된 기준 버전을 한 번 등록합니다. 이 명령은 SQL 본문을 실행하지 않고 마이그레이션 이력에 기록합니다. 대상 프로젝트와 버전을 확인한 뒤 실행합니다.
+1. Supabase 대시보드에서 **Project Settings → Integrations → GitHub Integration**으로 이동해 GitHub 계정을 연동하고 이 저장소를 선택합니다.
+2. 아래 옵션을 설정하고 저장합니다:
+   - **Working directory**: `.`
+   - **Production branch**: `main`
+   - **Deploy to production**: **ON**
+3. 이후 `main`에 푸시하거나 PR을 머지하면 Supabase가 자동으로 [supabase/migrations](./supabase/migrations)의 새 마이그레이션을 적용하고 [supabase/config.toml](./supabase/config.toml)에 선언된 `solo` Edge Function을 배포합니다.
 
-   ```powershell
-   supabase migration repair 20261221000000 --status applied --remote
-   supabase migration list --remote
-   supabase db push --remote --dry-run
-   ```
+### 운영 배포 시 주의사항
 
-4. GitHub 저장소 변수 `CASINO_PRODUCTION_ENABLED`를 `true`로 설정합니다. 다음 `main` 푸시가 검증을 통과하면 운영 배포가 시작됩니다. 초기 배포 후 Actions 실행 결과와 운영 URL에서 `/`, `/display`, `/host` 및 온라인 모드를 확인합니다.
-
-### 자동 배포와 실패 처리
-
-운영 배포는 한 번에 한 건씩 실행합니다. 같은 커밋에서 Vercel 빌드와 도메인이 전환되기 전의 후보 URL을 확인하고, 대기 중인 DB 마이그레이션을 적용한 뒤 `solo` 함수를 배포합니다. 읽기 전용 스냅샷 RPC와 함수 응답이 정상일 때 Vercel 운영 도메인을 전환합니다.
-
-도메인 전환 전 단계가 실패하면 기존 웹 버전이 계속 제공됩니다. Supabase 쪽에서 이미 성공한 단계는 반영된 상태이므로 Actions에서 실패 단계와 마이그레이션 이력을 확인합니다. 최신 `main` 실행을 재시도하거나 수정 마이그레이션을 배포합니다. Vercel 롤백 시에는 이전 웹 버전이 현재 DB 및 함수와 호환되는지 확인합니다.
+- Vercel과 Supabase는 `main` 푸시 시 각 플랫폼에서 독립적으로 배포됩니다. 기존 프론트엔드와 호환되지 않는 파괴적 DB 변경(컬럼·RPC 시그니처 삭제 등)을 할 때는 **하위 호환되는 DB 마이그레이션 PR을 먼저 머지**한 뒤 프론트엔드 변경 PR을 머지하세요.
+- 새 스키마 변경은 기존 기준선(`20261221000000_casino_baseline.sql`)을 수정하지 말고 `supabase/migrations/<timestamp>_<name>.sql`로 새 마이그레이션 파일을 추가하세요.
+- 기존 운영 DB를 처음 연동할 때는 원격 `supabase_migrations.schema_migrations` 이력이 저장소의 기준선 버전(`20261221000000`)과 일치하는지 확인해야 합니다.

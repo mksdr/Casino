@@ -7,4 +7,6 @@ port = 54322
 enabled = false
 
 [functions.solo]
+enabled = true
 verify_jwt = false
+entrypoint = "./functions/solo/index.ts"
