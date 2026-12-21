@@ -1,2 +1,10 @@
+project_id = "casino"
+
+[db]
+port = 54322
+
+[db.seed]
+enabled = false
+
 [functions.solo]
 verify_jwt = false

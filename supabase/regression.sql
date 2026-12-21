@@ -1,4 +1,4 @@
--- Run as the schema owner in a disposable test database after schema.sql.
+-- Run as the schema owner in a disposable test database after applying migrations.
 begin;
 do $$
 declare

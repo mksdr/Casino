@@ -1,0 +1,161 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: '12.29.0'
+  SUPABASE_CLI_VERSION: '3.7.0'
+  VERCEL_CLI_VERSION: '69.6.0'
+
+jobs:
+  app:
+    name: App checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  database:
+    name: Database checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Apply migrations and run SQL regression
+        shell: bash
+        run: |
+          supabase db start
+          supabase db push
+          psql -X --dbname=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+            --set=ON_ERROR_STOP=1 --file=supabase/regression.sql
+
+  production:
+    name: Deploy production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CASINO_PRODUCTION_ENABLED == 'true'
+    needs: [app, database]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: casino-production
+      cancel-in-progress: false
+    env:
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: npm install --global "vercel@$VERCEL_CLI_VERSION"
+
+      - name: Build and stage Vercel deployment
+        id: vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        shell: bash
+        run: |
+          : "${VERCEL_TOKEN:?Missing VERCEL_TOKEN}"
+          : "${VERCEL_ORG_ID:?Missing VERCEL_ORG_ID}"
+          : "${VERCEL_PROJECT_ID:?Missing VERCEL_PROJECT_ID}"
+          vercel pull --yes --environment=production
+          node --env-file=.vercel/.env.production.local .github/scripts/check-production.mjs config
+          pnpm install --frozen-lockfile
+          vercel build --prod
+          deployment_url="$(vercel deploy --prebuilt --prod --skip-domain --yes)"
+          if [[ ! "$deployment_url" =~ ^https://[a-zA-Z0-9-]+\.vercel\.app/?$ ]]; then
+            echo "::error::Vercel did not return the expected deployment URL."
+            exit 1
+          fi
+          printf 'url=%s\n' "${deployment_url%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify deployment candidate and current commit
+        env:
+          DEPLOYMENT_URL: ${{ steps.vercel.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          : "${SUPABASE_ACCESS_TOKEN:?Missing SUPABASE_ACCESS_TOKEN}"
+          node .github/scripts/check-production.mjs web
+          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::This commit is no longer the tip of main. Deploy the latest passing run."
+            exit 1
+          fi
+
+      - name: Check baseline and apply pending migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        shell: bash
+        run: |
+          : "${SUPABASE_DB_URL:?Missing SUPABASE_DB_URL}"
+          node .github/scripts/check-production.mjs database
+          psql -X --dbname="$SUPABASE_DB_URL" --no-password --set=ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('supabase_migrations.schema_migrations') is null then
+              raise exception 'Register the production migration baseline before enabling deployment';
+            end if;
+            if not exists (
+              select 1 from supabase_migrations.schema_migrations where version = '20261221000000'
+            ) then
+              raise exception 'Register the production migration baseline 20261221000000 before deployment';
+            end if;
+          end $$;
+          SQL
+          supabase db push --remote="$SUPABASE_DB_URL" --dry-run
+          supabase db push --remote="$SUPABASE_DB_URL" --yes
+
+      - name: Deploy solo Edge Function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          : "${SUPABASE_ACCESS_TOKEN:?Missing SUPABASE_ACCESS_TOKEN}"
+          supabase functions deploy solo --remote="$SUPABASE_PROJECT_REF" --yes
+
+      - name: Verify Supabase endpoints
+        run: node --env-file=.vercel/.env.production.local .github/scripts/check-production.mjs backend
+
+      - name: Promote Vercel deployment
+        env:
+          DEPLOYMENT_URL: ${{ steps.vercel.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel promote "$DEPLOYMENT_URL"
