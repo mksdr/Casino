@@ -408,10 +408,10 @@ begin
 
   insert into public.game_rounds(
     session_id, player_id, player_nickname, game_type, mode,
-    wager, payout, net_profit, theoretical_ev, house_edge, outcome_summary
+    wager, payout, net_profit, theoretical_ev, house_edge, outcome_summary, created_at
   ) values (
     v_player.session_id, v_player.id, v_player.nickname, 'crash', 'solo',
-    p_wager, v_payout, v_payout - p_wager, v_ev, 0.03, v_summary
+    p_wager, v_payout, v_payout - p_wager, v_ev, 0.03, v_summary, clock_timestamp()
   )
   returning * into v_round;
 
@@ -639,7 +639,7 @@ begin
   select * into v_player from public.players where id = p_id;
   select pending into v_pending from public.player_private where player_id = p_id;
 
-  if not found or v_pending is null or v_pending->'view'->>'game' <> 'crash'
+  if v_player.id is null or v_pending is null or v_pending->'view'->>'game' <> 'crash'
      or p_version is distinct from v_player.solo_version then
     return jsonb_build_object(
       'serverNowMs', v_now_ms,
@@ -660,8 +660,8 @@ begin
   end;
 
   v_auto_hit := v_auto is not null and v_auto <= v_point and v_now_ms >= v_auto_ms;
-  -- 150ms 쿠션으로 직전 수동 캐시아웃 패킷과의 경합을 최소화
-  v_crashed := v_now_ms >= v_deadline_ms + 150;
+  -- 수동 캐시아웃 지연 보정 윈도우(350ms)가 완전히 지난 뒤에만 크래시 패배 확정
+  v_crashed := v_now_ms >= v_deadline_ms + 350;
 
   if not v_auto_hit and not v_crashed then
     return jsonb_build_object(
@@ -701,6 +701,16 @@ begin
 
   if v_auto is not null and v_auto <= v_point and v_now_ms >= v_auto_ms then
     return public._settle_solo_crash(v_player, v_wager, 0, v_point, v_auto);
+  end if;
+
+  if v_now_ms < v_deadline_ms + 350 then
+    return jsonb_build_object(
+      'serverNowMs', v_now_ms,
+      'alreadySettled', false,
+      'player', null,
+      'round', null,
+      'result', null
+    );
   end if;
 
   return public._settle_solo_crash(v_player, v_wager, 0, v_point, null);

@@ -83,6 +83,12 @@ begin
   set solo_view = jsonb_build_object('game', 'crash', 'wager', 500, 'started', started_ms, 'auto', null)
   where id = p.id;
 
+  -- Background tick arriving at deadline + ~180ms (inside 350ms grace window) must NOT settle a loss early
+  data := solo_crash_tick(p.id, k, p.solo_version);
+  if nullif(data->'result', 'null'::jsonb) is not null or coalesce((data->>'alreadySettled')::boolean, false) is true then
+    raise exception 'tick settled loss during grace window: %', data;
+  end if;
+
   -- Claimed 300ms ago (9.70s elapsed < 9.82s deadline) -> should succeed within 350ms grace window!
   data := solo_crash_cashout(p.id, k, p.solo_version, now_ms - 300);
   if (data->'result'->>'payout')::integer <= 500 or (data->'result'->'outcomeSummary'->>'cashedOutAt') is null then

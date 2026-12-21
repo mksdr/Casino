@@ -45,11 +45,24 @@ export const CrashGame: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const cashingOutRef = useRef(false);
+  const settledFlightRef = useRef<number | null>(null);
+  const currentPlayerIdRef = useRef<string | null>(currentPlayer?.id ?? null);
+  currentPlayerIdRef.current = currentPlayer?.id ?? null;
+  const activeFlightStartRef = useRef<number | null>(flight?.started ?? launching?.startedMs ?? null);
+  activeFlightStartRef.current = flight?.started ?? launching?.startedMs ?? null;
   const playSoloRef = useRef(playSolo);
   playSoloRef.current = playSolo;
   const getServerNowRef = useRef(getServerNow);
   getServerNowRef.current = getServerNow;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -260,6 +273,8 @@ export const CrashGame: React.FC = () => {
       };
     }
 
+    const flightStarted = flight.started;
+    const flightPlayerId = currentPlayerIdRef.current;
     let cancelled = false;
     let tickInFlight = false;
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -270,11 +285,23 @@ export const CrashGame: React.FC = () => {
       tickInFlight = true;
       try {
         const result = await playSoloRef.current({ kind: 'tick' });
-        if (cancelled || cashingOutRef.current) return;
         if (result) {
-          settleRef.current(result);
+          // Realtime이나 어댑터 패치로 flight가 먼저 비워져 cleanup(cancelled=true)이
+          // 실행됐더라도, 같은 참가자·동일 비행의 정산 결과는 유실하지 않고 1회 반영합니다.
+          if (
+            mountedRef.current &&
+            !cashingOutRef.current &&
+            currentPlayerIdRef.current === flightPlayerId &&
+            (activeFlightStartRef.current === null ||
+              activeFlightStartRef.current === flightStarted) &&
+            settledFlightRef.current !== flightStarted
+          ) {
+            settledFlightRef.current = flightStarted;
+            settleRef.current(result);
+          }
           return;
         }
+        if (cancelled || cashingOutRef.current) return;
       } catch {
         // Ignore transient background tick errors while flying
       } finally {
@@ -368,11 +395,13 @@ export const CrashGame: React.FC = () => {
     drawCurve(elapsedSec, frozenMult, 'cashing_out');
     soundEngine.play('chip');
 
+    const flightStarted = flight.started;
     try {
       const result = await playSolo({ kind: 'cashout', claimedAt: claimedAtMs });
       cashingOutRef.current = false;
       setCashingOut(null);
-      if (result) {
+      if (result && settledFlightRef.current !== flightStarted) {
+        settledFlightRef.current = flightStarted;
         settleFromResult(result);
       }
     } catch (err) {
