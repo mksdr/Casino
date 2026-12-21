@@ -1,9 +1,5 @@
-import { ThemeSelect } from '../components/ThemeSelect';
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Coins,
-  Spade,
   Lock,
   Play,
   Radio,
@@ -11,26 +7,31 @@ import {
   Settings,
   Shield,
   Sliders,
+  Spade,
   Tv,
   XCircle,
 } from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   DEFAULT_LOCAL_HOST_PIN,
-  GroupGameType,
-  GroupSettlementItem,
-  RouletteVariant,
+  type GroupGameType,
+  type GroupSettlementItem,
+  type RouletteVariant,
 } from '../adapters/types';
 import { LegalBanner } from '../components/LegalBanner';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { useCasino } from '../context/CasinoContext';
-import { BaccaratBetTarget, dealBaccaratHand, evaluateBaccaratBet } from '../engine/baccarat';
+import { type BaccaratBetTarget, dealBaccaratHand, evaluateBaccaratBet } from '../engine/baccarat';
 import { GAME_META } from '../engine/mathInsights';
 import {
   evaluateRouletteBets,
-  RouletteBet,
-  RouletteBetKind,
+  type RouletteBet,
+  type RouletteBetKind,
   spinRoulette,
 } from '../engine/roulette';
-import { evaluateSicBoBets, rollSicBo, SicBoBet, SicBoBetKind } from '../engine/sicbo';
+import { evaluateSicBoBets, rollSicBo, type SicBoBet, type SicBoBetKind } from '../engine/sicbo';
 
 const GROUP_GAMES: GroupGameType[] = ['roulette', 'baccarat', 'crash', 'sicbo'];
 
@@ -89,8 +90,11 @@ export const HostPage: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-ink">호스트 PIN</label>
+              <label htmlFor="host-pin-input" className="block text-xs font-semibold text-ink">
+                호스트 PIN
+              </label>
               <input
+                id="host-pin-input"
                 type="password"
                 inputMode="numeric"
                 value={pinInput}
@@ -99,6 +103,7 @@ export const HostPage: React.FC = () => {
                   backend.mode === 'local' ? `기본 PIN: ${DEFAULT_LOCAL_HOST_PIN}` : '호스트 PIN'
                 }
                 className="w-full rounded-sm border border-ink/30 bg-paper px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-ink outline-none focus:border-ink"
+                // biome-ignore lint/a11y/noAutofocus: 호스트 전용 PIN 잠금 해제 화면
                 autoFocus
               />
               {authError && <p className="text-xs text-vermilion text-center">{authError}</p>}
@@ -454,9 +459,7 @@ export const HostPage: React.FC = () => {
           <section className="print-panel rounded-sm p-5 lg:col-span-5 space-y-4">
             <div className="flex items-center gap-2">
               <Sliders className="h-5 w-5 text-ink" />
-              <h2 className="text-base font-extrabold text-ink">
-                수학 실험 규칙 &amp; 세션 설정
-              </h2>
+              <h2 className="text-base font-extrabold text-ink">수학 실험 규칙 &amp; 세션 설정</h2>
             </div>
 
             {snapshot && (
@@ -588,8 +591,8 @@ export const HostPage: React.FC = () => {
                         )}
                       </div>
                       <p className="mt-1 font-mono text-xs text-ink">
-                        보유 <strong className="text-ink">{p.balance.toLocaleString()}</strong>{' '}
-                        · 순수익{' '}
+                        보유 <strong className="text-ink">{p.balance.toLocaleString()}</strong> ·
+                        순수익{' '}
                         <span className={net >= 0 ? 'text-jade' : 'text-vermilion'}>
                           {net >= 0 ? `+${net.toLocaleString()}` : net.toLocaleString()}
                         </span>{' '}

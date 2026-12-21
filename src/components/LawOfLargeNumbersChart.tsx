@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { GameRoundRecord, Player } from '../adapters/types';
+import type React from 'react';
+import { useMemo } from 'react';
+import type { GameRoundRecord, Player } from '../adapters/types';
 
 interface LawOfLargeNumbersChartProps {
   players: Player[];
@@ -122,16 +123,21 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
           aria-label="대수의 법칙: 실제 카지노 누적 수익과 이론 기대 수익 비교"
         >
           {/* Horizontal grid & Y labels */}
-          {[maxY, (maxY + minY) / 2, minY].map((val, i) => {
+          {[
+            { id: 'max', val: maxY },
+            { id: 'mid', val: (maxY + minY) / 2 },
+            { id: 'min', val: minY },
+          ].map(({ id, val }) => {
             const y = toY(val);
             return (
-              <g key={i}>
+              <g key={id}>
                 <line
                   x1={padL}
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke="var(--ink)" strokeOpacity=".12"
+                  stroke="var(--ink)"
+                  strokeOpacity=".12"
                   strokeDasharray="3 3"
                 />
                 <text
@@ -154,7 +160,8 @@ export const LawOfLargeNumbersChart: React.FC<LawOfLargeNumbersChartProps> = ({
             y1={zeroY}
             x2={width - padR}
             y2={zeroY}
-            stroke="var(--ink)" strokeOpacity=".28"
+            stroke="var(--ink)"
+            strokeOpacity=".28"
             strokeWidth="1.2"
           />
 

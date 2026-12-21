@@ -39,12 +39,23 @@ const prints = {
   ),
 };
 
+const SYMBOL_LABELS: Record<SlotSymbolId, string> = {
+  seven: '7',
+  diamond: '다이아몬드',
+  bell: '종',
+  clover: '클로버',
+  lemon: '레몬',
+  cherry: '체리',
+};
+
 export function ReelArt({ id }: { id: SlotSymbolId }) {
   return (
     <svg
       viewBox="0 0 100 100"
       width="1.25em"
       height="1.25em"
+      role="img"
+      aria-label={SYMBOL_LABELS[id]}
       fill="var(--red)"
       stroke="var(--ink)"
       strokeWidth="3"

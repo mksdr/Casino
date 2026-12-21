@@ -1,4 +1,3 @@
-import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   Layers,
@@ -8,10 +7,12 @@ import {
   ShieldCheck,
   Square,
 } from 'lucide-react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
-import { PlayingCard } from '../components/PlayingCard';
+import { keyedCards, PlayingCard } from '../components/PlayingCard';
 import { useCasino } from '../context/CasinoContext';
 import { getBlackjackHint } from '../engine/beginnerHints';
 import {
@@ -19,7 +20,7 @@ import {
   estimateBustProbabilityOnHit,
   evaluateBlackjackHand,
 } from '../engine/blackjack';
-import { Card } from '../engine/cards';
+import type { Card } from '../engine/cards';
 import { detectMathToast } from '../engine/mathInsights';
 
 interface PlayerHandState {
@@ -29,6 +30,8 @@ interface PlayerHandState {
   done: boolean;
   outcomeText?: string;
 }
+
+const HAND_SLOTS = ['hand-1', 'hand-2'] as const;
 
 export const BlackjackGame: React.FC = () => {
   const {
@@ -169,9 +172,11 @@ export const BlackjackGame: React.FC = () => {
           </div>
           <div className="flex min-h-[104px] items-center justify-center gap-2">
             {dealerCards.length > 0 ? (
-              dealerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
+              keyedCards(dealerCards).map(({ card, key }) => (
+                <PlayingCard key={key} card={card} size="md" />
+              ))
             ) : (
-              <div className="deck" aria-label="딜러 패 대기 중">
+              <div className="deck" role="img" aria-label="딜러 패 대기 중">
                 <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
               </div>
             )}
@@ -185,12 +190,13 @@ export const BlackjackGame: React.FC = () => {
               칩 금액을 고르고 아래 &ldquo;카드 받기 (Deal)&rdquo; 버튼을 눌러 시작하세요.
             </div>
           ) : (
-            hands.map((hand, idx) => {
+            HAND_SLOTS.slice(0, hands.length).map((slot, idx) => {
+              const hand = hands[idx];
               const ev = evaluateBlackjackHand(hand.cards);
               const isActive = phase === 'playing' && idx === activeIdx;
               return (
                 <div
-                  key={idx}
+                  key={slot}
                   className={`rounded-sm border p-4 text-center space-y-2.5 transition ${
                     isActive
                       ? 'border-ink bg-vermilion/10 ring-2 ring-vermilion/60'
@@ -202,9 +208,7 @@ export const BlackjackGame: React.FC = () => {
                       {hands.length > 1 ? `내 패 ${idx + 1}` : '내 패 (PLAYER)'}
                     </span>
                     <span className="rounded-full bg-paper px-2.5 py-0.5 font-mono font-extrabold text-ink">
-                      {ev.isSoft
-                        ? `Soft ${ev.total}점 (A=11, 넘으면 1)`
-                        : `${ev.total}점`}
+                      {ev.isSoft ? `Soft ${ev.total}점 (A=11, 넘으면 1)` : `${ev.total}점`}
                     </span>
                     <span className="font-mono text-[11px] text-ink">
                       ({hand.wager.toLocaleString()}칩)
@@ -216,8 +220,8 @@ export const BlackjackGame: React.FC = () => {
                     )}
                   </div>
                   <div className="flex flex-wrap justify-center gap-2">
-                    {hand.cards.map((c, ci) => (
-                      <PlayingCard key={ci} card={c} size="md" />
+                    {keyedCards(hand.cards).map(({ card, key }) => (
+                      <PlayingCard key={key} card={card} size="md" />
                     ))}
                   </div>
                 </div>

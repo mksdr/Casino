@@ -80,8 +80,7 @@ export function dealBaccaratHand(customDeck?: Card[]): BaccaratHandOutcome {
     }
   }
 
-  const winner: BaccaratBetTarget =
-    pScore > bScore ? 'player' : bScore > pScore ? 'banker' : 'tie';
+  const winner: BaccaratBetTarget = pScore > bScore ? 'player' : bScore > pScore ? 'banker' : 'tie';
 
   return {
     playerCards,

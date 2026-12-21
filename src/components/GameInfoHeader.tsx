@@ -1,15 +1,9 @@
-import React, { useState } from 'react';
-import {
-  AlertCircle,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  HelpCircle,
-  Percent,
-} from 'lucide-react';
+import { AlertCircle, BookOpen, ChevronDown, ChevronUp, HelpCircle, Percent } from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
 import type { GameType, RouletteVariant } from '../adapters/types';
 import { useCasino } from '../context/CasinoContext';
-import { getGameGuide, type GameDifficulty } from '../engine/gameGuides';
+import { type GameDifficulty, getGameGuide } from '../engine/gameGuides';
 import { getGameMathCard } from '../engine/mathInsights';
 
 interface GameInfoHeaderViewProps {
@@ -65,7 +59,11 @@ export const GameInfoHeaderView: React.FC<GameInfoHeaderViewProps> = ({
           >
             <BookOpen className="h-3.5 w-3.5" />
             <span>핵심 규칙</span>
-            {guideOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {guideOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
           </button>
 
           <button
@@ -91,7 +89,11 @@ export const GameInfoHeaderView: React.FC<GameInfoHeaderViewProps> = ({
             <Percent className="h-3 w-3" />
             <span className="hidden sm:inline">수학 원리</span>
             <span className="font-mono text-[10px]">HE {mathCard.houseEdgeLabel}</span>
-            {mathOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {mathOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
       </div>
@@ -102,7 +104,7 @@ export const GameInfoHeaderView: React.FC<GameInfoHeaderViewProps> = ({
           <ol className="grid gap-2 md:grid-cols-3">
             {guide.steps.map((step, idx) => (
               <li
-                key={idx}
+                key={step}
                 className="flex items-start gap-2 rounded-sm border border-ink/15 bg-paper px-2.5 py-2 text-xs leading-snug text-ink"
               >
                 <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-vermilion font-mono text-[11px] font-extrabold text-paper">
@@ -167,8 +169,8 @@ export const GameInfoHeaderView: React.FC<GameInfoHeaderViewProps> = ({
           </div>
 
           <ul className="space-y-1.5 text-ink">
-            {mathCard.keyPoints.map((pt, idx) => (
-              <li key={idx} className="flex gap-2">
+            {mathCard.keyPoints.map((pt) => (
+              <li key={pt} className="flex gap-2">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
                 <span>{pt}</span>
               </li>

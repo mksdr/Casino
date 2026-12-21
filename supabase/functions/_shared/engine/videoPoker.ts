@@ -23,13 +23,28 @@ export interface VideoPokerPayoutRow {
 export const VIDEO_POKER_PAYTABLE: VideoPokerPayoutRow[] = [
   { id: 'royal_flush', name: '로열 플러시', multiplier: 800, probabilityLabel: '0.0025%' },
   { id: 'straight_flush', name: '스트레이트 플러시', multiplier: 50, probabilityLabel: '0.011%' },
-  { id: 'four_of_a_kind', name: '포카드 (Four of a Kind)', multiplier: 25, probabilityLabel: '0.24%' },
+  {
+    id: 'four_of_a_kind',
+    name: '포카드 (Four of a Kind)',
+    multiplier: 25,
+    probabilityLabel: '0.24%',
+  },
   { id: 'full_house', name: '풀 하우스', multiplier: 9, probabilityLabel: '1.15%' },
   { id: 'flush', name: '플러시', multiplier: 6, probabilityLabel: '1.10%' },
   { id: 'straight', name: '스트레이트', multiplier: 4, probabilityLabel: '1.12%' },
-  { id: 'three_of_a_kind', name: '트리플 (Three of a Kind)', multiplier: 3, probabilityLabel: '7.44%' },
+  {
+    id: 'three_of_a_kind',
+    name: '트리플 (Three of a Kind)',
+    multiplier: 3,
+    probabilityLabel: '7.44%',
+  },
   { id: 'two_pair', name: '투 페어', multiplier: 2, probabilityLabel: '12.93%' },
-  { id: 'jacks_or_better', name: '잭스 오어 베터 (J·Q·K·A 페어)', multiplier: 1, probabilityLabel: '21.46%' },
+  {
+    id: 'jacks_or_better',
+    name: '잭스 오어 베터 (J·Q·K·A 페어)',
+    multiplier: 1,
+    probabilityLabel: '21.46%',
+  },
 ];
 
 export const VIDEO_POKER_HOUSE_EDGE = 0.015; // 0.46% optimal, ~1.5% typical play
@@ -40,11 +55,7 @@ export function dealVideoPoker(): { hand: Card[]; deck: Card[] } {
   return { hand, deck };
 }
 
-export function drawVideoPoker(
-  currentHand: Card[],
-  heldMask: boolean[],
-  deck: Card[],
-): Card[] {
+export function drawVideoPoker(currentHand: Card[], heldMask: boolean[], deck: Card[]): Card[] {
   const nextDeck = [...deck];
   return currentHand.map((card, idx) => (heldMask[idx] ? card : nextDeck.shift()!));
 }
@@ -77,15 +88,10 @@ export function evaluateVideoPokerHand(cards: Card[]): {
     uniqueVals[2] === 4 &&
     uniqueVals[3] === 5 &&
     uniqueVals[4] === 14;
-  const isNormalStraight =
-    uniqueVals.length === 5 && uniqueVals[4] - uniqueVals[0] === 4;
+  const isNormalStraight = uniqueVals.length === 5 && uniqueVals[4] - uniqueVals[0] === 4;
   const isStraight = isNormalStraight || isWheelStraight;
 
-  const isRoyal =
-    isFlush &&
-    isNormalStraight &&
-    uniqueVals[0] === 10 &&
-    uniqueVals[4] === 14;
+  const isRoyal = isFlush && isNormalStraight && uniqueVals[0] === 10 && uniqueVals[4] === 14;
 
   let rankId: VideoPokerRankId = 'nothing';
 

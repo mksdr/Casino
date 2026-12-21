@@ -1,6 +1,6 @@
 import { LocalBroadcastAdapter } from './localAdapter';
 import { SupabaseAdapter } from './supabaseAdapter';
-import { CasinoBackend } from './types';
+import type { CasinoBackend } from './types';
 
 let cachedBackend: CasinoBackend | null = null;
 

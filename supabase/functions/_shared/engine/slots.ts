@@ -46,9 +46,11 @@ function spinSingleReel(): SlotSymbolId {
   return 'cherry';
 }
 
-export function evaluateSlotReels(
-  reels: [SlotSymbolId, SlotSymbolId, SlotSymbolId],
-): { multiplier: number; label: string; nearMiss: boolean } {
+export function evaluateSlotReels(reels: [SlotSymbolId, SlotSymbolId, SlotSymbolId]): {
+  multiplier: number;
+  label: string;
+  nearMiss: boolean;
+} {
   const [a, b, c] = reels;
 
   if (a === b && b === c) {

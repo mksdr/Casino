@@ -4,11 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameType } from '../adapters/types';
 import { GameGuideModal } from '../components/GameGuideModal';
 import { GameInfoHeaderView } from '../components/GameInfoHeader';
-import {
-  CASINO_GLOSSARY,
-  getGameGuide,
-  VIDEO_POKER_HAND_EXAMPLES,
-} from './gameGuides';
+import { CASINO_GLOSSARY, getGameGuide, VIDEO_POKER_HAND_EXAMPLES } from './gameGuides';
 import { evaluateVideoPokerHand, VIDEO_POKER_PAYTABLE } from './videoPoker';
 
 const ALL_GAMES: GameType[] = [

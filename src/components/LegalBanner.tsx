@@ -1,5 +1,5 @@
-import React from 'react';
 import { ShieldCheck } from 'lucide-react';
+import type React from 'react';
 
 export const LegalBanner: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   return (
@@ -11,7 +11,8 @@ export const LegalBanner: React.FC<{ compact?: boolean }> = ({ compact = false }
       <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-ink/80" />
       <p className="text-center leading-relaxed">
         <strong className="font-semibold text-ink">교육·체험용 가상 시뮬레이터</strong> · 본 게임은
-        확률과 기댓값 체험을 위한 모사 프로그램이며, 실제 현금 결제·충전·환전·경품 지급 기능이 전혀 없습니다.
+        확률과 기댓값 체험을 위한 모사 프로그램이며, 실제 현금 결제·충전·환전·경품 지급 기능이 전혀
+        없습니다.
       </p>
     </div>
   );

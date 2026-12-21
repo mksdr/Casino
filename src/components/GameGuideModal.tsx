@@ -1,26 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  BookOpen,
-  Compass,
-  HelpCircle,
-  Radio,
-  X,
-} from 'lucide-react';
+import { AlertCircle, ArrowRight, BookOpen, Compass, HelpCircle, Radio, X } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import type { GameType, RouletteVariant } from '../adapters/types';
+import {
+  CASINO_GLOSSARY,
+  type GameDifficulty,
+  getGameGuide,
+  VIDEO_POKER_HAND_EXAMPLES,
+} from '../engine/gameGuides';
+import { GAME_META } from '../engine/mathInsights';
+import { VIDEO_POKER_PAYTABLE } from '../engine/videoPoker';
 import { DieFace } from './DieFace';
 import { MiniCardStrip } from './MiniCardStrip';
 import { PlayingCard } from './PlayingCard';
 import { ReelArt } from './ReelArt';
-import {
-  CASINO_GLOSSARY,
-  getGameGuide,
-  VIDEO_POKER_HAND_EXAMPLES,
-  type GameDifficulty,
-} from '../engine/gameGuides';
-import { GAME_META } from '../engine/mathInsights';
-import { VIDEO_POKER_PAYTABLE } from '../engine/videoPoker';
 
 const ALL_GAMES: GameType[] = [
   'roulette',
@@ -79,8 +72,13 @@ const GameVisualExample: React.FC<{
             </div>
           </div>
           <p className="text-xs leading-relaxed text-ink">
-            빨강·검정에 걸면 정확히 반반(50%) 같지만, 초록색 <strong>{isAmerican ? '0과 00 (2칸)' : '0 (1칸)'}</strong>이
-            나오면 색·홀짝·구간 베팅이 모두 패배해 실제 승률은 <strong>18/{total} ({((18 / total) * 100).toFixed(1)}%)</strong>입니다.
+            빨강·검정에 걸면 정확히 반반(50%) 같지만, 초록색{' '}
+            <strong>{isAmerican ? '0과 00 (2칸)' : '0 (1칸)'}</strong>이 나오면 색·홀짝·구간 베팅이
+            모두 패배해 실제 승률은{' '}
+            <strong>
+              18/{total} ({((18 / total) * 100).toFixed(1)}%)
+            </strong>
+            입니다.
           </p>
         </div>
       );
@@ -102,7 +100,9 @@ const GameVisualExample: React.FC<{
               <p className="font-mono text-xs font-bold text-ink">K(0) + 9 = 9점 (내추럴!)</p>
             </div>
             <div className="rounded-sm border border-ink/20 bg-paper p-3 space-y-2 text-center">
-              <p className="text-[11px] font-bold text-vermilion">예시 2 · 10이 넘으면 일의 자리만!</p>
+              <p className="text-[11px] font-bold text-vermilion">
+                예시 2 · 10이 넘으면 일의 자리만!
+              </p>
               <div className="flex justify-center gap-2">
                 <PlayingCard card={{ suit: 'diamonds', rank: '7' }} size="sm" />
                 <PlayingCard card={{ suit: 'clubs', rank: '8' }} size="sm" />
@@ -111,8 +111,9 @@ const GameVisualExample: React.FC<{
             </div>
           </div>
           <p className="rounded-sm border border-navy/30 bg-navy/10 px-3 py-2 text-xs text-ink">
-            <strong>헷갈리기 쉬운 점:</strong> &ldquo;플레이어&rdquo;는 내가 아니고, &ldquo;뱅커&rdquo;는 컴퓨터가 아닙니다!
-            파랑 팀(플레이어)과 빨강 팀(뱅커) 중 9에 가까울 쪽을 골라 응원하는 게임이에요.
+            <strong>헷갈리기 쉬운 점:</strong> &ldquo;플레이어&rdquo;는 내가 아니고,
+            &ldquo;뱅커&rdquo;는 컴퓨터가 아닙니다! 파랑 팀(플레이어)과 빨강 팀(뱅커) 중 9에 가까울
+            쪽을 골라 응원하는 게임이에요.
           </p>
         </div>
       );
@@ -157,7 +158,8 @@ const GameVisualExample: React.FC<{
             </text>
           </svg>
           <p className="text-xs text-ink">
-            목표 배율을 미리 정해 <strong>자동 멈추기</strong>를 켜 두면, 손이 느려도 목표 지점에서 자동으로 수익을 확정할 수 있어요.
+            목표 배율을 미리 정해 <strong>자동 멈추기</strong>를 켜 두면, 손이 느려도 목표 지점에서
+            자동으로 수익을 확정할 수 있어요.
           </p>
         </div>
       );
@@ -305,7 +307,8 @@ const GameVisualExample: React.FC<{
           </div>
           <div className="space-y-1.5">
             {VIDEO_POKER_PAYTABLE.map((row) => {
-              const ex = VIDEO_POKER_HAND_EXAMPLES[row.id as keyof typeof VIDEO_POKER_HAND_EXAMPLES];
+              const ex =
+                VIDEO_POKER_HAND_EXAMPLES[row.id as keyof typeof VIDEO_POKER_HAND_EXAMPLES];
               return (
                 <div
                   key={row.id}
@@ -361,6 +364,9 @@ const GameGuideModalContent: React.FC<{
       aria-label="카지노 게임 규칙 가이드"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
       }}
     >
       <div className="guide-modal print-panel flex max-h-[90vh] w-full max-w-3xl flex-col rounded-sm border-2 border-ink overflow-hidden shadow-2xl">
@@ -490,7 +496,7 @@ const GameGuideModalContent: React.FC<{
                 <ol className="grid gap-2 sm:grid-cols-3">
                   {guide.steps.map((step, i) => (
                     <li
-                      key={i}
+                      key={step}
                       className="rounded-sm border border-ink/20 bg-paper p-3 text-xs leading-relaxed text-ink space-y-1.5"
                     >
                       <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-vermilion font-mono text-[11px] font-extrabold text-paper">
@@ -530,8 +536,11 @@ const GameGuideModalContent: React.FC<{
                       </tr>
                     </thead>
                     <tbody>
-                      {guide.payoutRows.map((row, idx) => (
-                        <tr key={idx} className="border-b border-ink/15 last:border-b-0 bg-paper/60">
+                      {guide.payoutRows.map((row) => (
+                        <tr
+                          key={`${row.name}-${row.condition}`}
+                          className="border-b border-ink/15 last:border-b-0 bg-paper/60"
+                        >
                           <td className="px-3 py-2 font-bold text-ink">{row.name}</td>
                           <td className="px-3 py-2 text-ink/90">{row.condition}</td>
                           <td className="px-3 py-2 font-mono font-bold text-vermilion whitespace-nowrap">
@@ -552,8 +561,8 @@ const GameGuideModalContent: React.FC<{
               <div className="space-y-1.5 rounded-sm border border-ink/20 bg-paper/70 p-3.5 text-xs leading-relaxed">
                 <h4 className="font-extrabold text-ink">알아두면 좋은 세부 규칙</h4>
                 <ul className="space-y-1.5 text-ink">
-                  {guide.extraRules.map((rule, idx) => (
-                    <li key={idx} className="flex gap-2">
+                  {guide.extraRules.map((rule) => (
+                    <li key={rule} className="flex gap-2">
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
                       <span>{rule}</span>
                     </li>
@@ -665,7 +674,8 @@ const GameGuideModalContent: React.FC<{
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-ink/20 bg-paper px-4 py-2.5 sm:px-5">
           <span className="text-[11px] text-ink/75">
-            언제든 상단 <strong>자세히·예시</strong> 또는 <strong>전체 가이드</strong>에서 다시 볼 수 있어요.
+            언제든 상단 <strong>자세히·예시</strong> 또는 <strong>전체 가이드</strong>에서 다시 볼
+            수 있어요.
           </span>
           <button
             type="button"

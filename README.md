@@ -42,6 +42,7 @@ pnpm dev
 ### 테스트 및 프로덕션 빌드
 
 ```powershell
+pnpm check
 pnpm typecheck
 pnpm test
 pnpm build
@@ -99,7 +100,7 @@ SPA 라우팅(`/display`, `/host`) 설정 파일(`vercel.json`, `public/_redirec
 
 [`CI` 워크플로](./.github/workflows/ci-cd.yml)는 `main` 대상 PR과 `main` 푸시에서 자동으로 실행되며 별도 시크릿이나 GitHub Environment 설정이 필요하지 않습니다.
 
-- **App checks**: `pnpm typecheck`, `pnpm test`, `pnpm build`, 그리고 `supabase/functions/` 내부 import 경계 검사
+- **App checks**: `pnpm exec biome ci`, `pnpm typecheck`, `pnpm test`, `pnpm build`, 그리고 `supabase/functions/` 내부 import 경계 검사
 - **Database checks**: 러너의 임시 Supabase DB에서 [마이그레이션](./supabase/migrations) 적용 후 [regression.sql](./supabase/regression.sql) 회귀 테스트 실행
 
 GitHub 저장소의 **Settings → Branches / Rulesets**에서 `main` 브랜치에 `App checks`와 `Database checks`를 필수 상태 검사로 지정하면 검증을 통과한 변경만 `main`에 머지됩니다.

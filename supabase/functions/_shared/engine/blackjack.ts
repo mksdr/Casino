@@ -51,7 +51,10 @@ export function createBlackjackShoe(): Card[] {
 }
 
 /** Dealer stands on all 17s (S17) */
-export function playDealerHand(dealerCards: Card[], shoe: Card[]): { dealerCards: Card[]; shoe: Card[] } {
+export function playDealerHand(
+  dealerCards: Card[],
+  shoe: Card[],
+): { dealerCards: Card[]; shoe: Card[] } {
   const hand: Card[] = dealerCards.map((c) => ({ ...c, faceDown: false }));
   const nextShoe = [...shoe];
 
@@ -64,12 +67,7 @@ export function playDealerHand(dealerCards: Card[], shoe: Card[]): { dealerCards
   return { dealerCards: hand, shoe: nextShoe };
 }
 
-export type BlackjackOutcomeLabel =
-  | 'blackjack'
-  | 'win'
-  | 'push'
-  | 'lose'
-  | 'bust';
+export type BlackjackOutcomeLabel = 'blackjack' | 'win' | 'push' | 'lose' | 'bust';
 
 export function settleBlackjackHand(
   playerCards: Card[],

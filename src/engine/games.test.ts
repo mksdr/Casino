@@ -6,21 +6,23 @@ import {
   evaluateBlackjackHand,
   settleBlackjackHand,
 } from './blackjack';
-import { Card } from './cards';
+import type { Card } from './cards';
 import { CRASH_HOUSE_EDGE, evaluateCrashBet, generateCrashPoint } from './crash';
-import {
-  evaluateSicBoBets,
-  getSicBoBetHouseEdge,
-  SICBO_SUM_MULTIPLIERS,
-} from './sicbo';
+import { evaluateSicBoBets, getSicBoBetHouseEdge, SICBO_SUM_MULTIPLIERS } from './sicbo';
 import { computeExactSlotRtp, evaluateSlotReels, SLOT_TOTAL_WEIGHT } from './slots';
 import { evaluateVideoPokerHand, isFourCardFlushDraw } from './videoPoker';
 
 describe('Baccarat Engine', () => {
   it('pays banker at 0.95:1, player at 1:1, tie at 8:1, and pushes on tie', () => {
     const tieHand = {
-      playerCards: [{ suit: 'spades', rank: '4' }, { suit: 'hearts', rank: '4' }] as Card[],
-      bankerCards: [{ suit: 'clubs', rank: '3' }, { suit: 'diamonds', rank: '5' }] as Card[],
+      playerCards: [
+        { suit: 'spades', rank: '4' },
+        { suit: 'hearts', rank: '4' },
+      ] as Card[],
+      bankerCards: [
+        { suit: 'clubs', rank: '3' },
+        { suit: 'diamonds', rank: '5' },
+      ] as Card[],
       playerScore: 8,
       bankerScore: 8,
       winner: 'tie' as const,

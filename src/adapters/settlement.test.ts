@@ -1,14 +1,14 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
+import type { Card } from '../engine/cards';
+import { secondsForMultiplier } from '../engine/crash';
+import { EXACT_SLOT_HOUSE_EDGE } from '../engine/slots';
+import { type Action, advance, MAX_CASHOUT_GRACE_MS, type Pending } from '../engine/solo';
 import { ClockSync } from './clockSync';
 import { LocalBroadcastAdapter } from './localAdapter';
 import { SupabaseAdapter } from './supabaseAdapter';
-import { advance, MAX_CASHOUT_GRACE_MS, type Pending, type Action } from '../engine/solo';
-import { secondsForMultiplier } from '../engine/crash';
-import { EXACT_SLOT_HOUSE_EDGE } from '../engine/slots';
-import type { Card } from '../engine/cards';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createElement } from 'react';
-import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
 
 const pin = '2026';
 beforeEach(() => {
