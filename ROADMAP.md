@@ -20,7 +20,7 @@
 ### 코드베이스 점검으로 식별된 주요 개선 지점
 - **단체전 추첨·정산 이원화**: 단체 크래시는 서버 RPC(`host_transition_group_round`, `settle_due_crash`)로 완결되지만, 단체 룰렛·바카라·다이사이는 `HostPage.tsx` 브라우저가 결과를 생성하고 `setTimeout(2.2~3.4초)` 뒤 정산 호출을 보내는 구조라 호스트 기기 절전·이탈 시 정산이 중단될 수 있습니다.
 - **현장 운영 UX 공백**: `README.md`에서 안내하는 **입장 QR 코드** 표시 기능, `HostPage.tsx`의 **시작 칩(`initialChips`) 변경 UI**(DB RPC는 이미 지원), **PIN 변경 UI**, **단체전 취소 확인 창**, `/display`의 **실제 효과음 트리거**(`DisplayPage.tsx`에 음소거 버튼은 있으나 `soundEngine.play` 미연결)가 빠져 있습니다.
-- **코드·수치·RNG 정합성**: 미사용 컴포넌트 `src/components/MathInsightPanel.tsx`, `src/engine/mathInsights.ts`의 슬롯 RTP 텍스트(`95.00%` 하드코딩)와 `src/engine/slots.ts`의 실제 해석적 RTP(`95.28%`) 간 불일치, `supabaseAdapter.ts`의 `any` 기반 행 매핑, `schema.sql` 크래시 난수 생성(`random()` PRNG 사용), 1,100줄 단일 `src/index.css`, CI 파이프라인 부재가 확인되었습니다.
+- **코드·수치·RNG 정합성**: 슬롯 표기, 크래시 난수, Supabase 응답 타입, 미사용 컴포넌트 및 CSS 구조는 Phase 1.3에서 정비했습니다.
 
 ---
 
@@ -38,12 +38,13 @@
   - `HostPage.tsx`에 **시작 칩(`initialChips`) 설정 UI**(기존 `host_update_config` RPC 연동), **커스텀 칩 지급 금액 입력**, **파산 참가자 일괄 부활**, **참가자 검색/필터** 추가
   - **단체전 취소(환불) 전 확인 다이얼로그** 추가, 호스트 PIN 변경 RPC 및 UI 제공, 새로고침 시 `sessionStorage` 기반 호스트 세션 선택 유지
   - `DisplayPage.tsx`의 단체전 오픈·카운트다운·결과 공개·파산 이벤트에 `soundEngine.play` 연동(기존 음소거 토글과 실제 연결)
-- [ ] **1.3 코드·수치·난수 정합성 및 타입 안전성 정비**
-  - `GameInfoHeader.tsx`로 대체된 미사용 파일 `src/components/MathInsightPanel.tsx` 정리
-  - `src/engine/mathInsights.ts`의 슬롯 RTP/하우스 엣지 표기를 `src/engine/slots.ts`의 `EXACT_SLOT_RTP` / `EXACT_SLOT_HOUSE_EDGE`(`95.28%` / `4.72%`)에서 직접 파생하도록 단일 진실 원천(SSOT)화
-  - `supabase/schema.sql`의 `solo_crash_start` 및 `host_transition_group_round` 난수 생성을 `random()`에서 `extensions.gen_random_bytes()` 기반 CSPRNG 헬퍼로 교체(`src/engine/rng.ts`와 동일한 보안 수준)
-  - `supabase gen types typescript`로 DB 타입을 생성해 `src/adapters/supabaseAdapter.ts`의 `any` 제거
-  - `src/index.css`(약 1,100줄)를 토큰/테마, 공통 컴포넌트, 게임·페이지 단위로 구조화
+- [x] **1.3 코드·수치·난수 정합성 및 타입 안전성 정비**
+  - `GameInfoHeader.tsx`로 대체된 미사용 `MathInsightPanel.tsx` 삭제
+  - 슬롯 수학 카드의 RTP·하우스 엣지·공식 표기를 엔진 상수에서 파생 (95.28% / 4.72%)
+  - 새 마이그레이션에서 개인·단체 크래시 RPC에 `extensions.gen_random_bytes()` 기반 공통 추첨 함수 적용
+  - Supabase 스키마에서 생성한 타입으로 RPC와 테이블 조회를 검사하고 JSON·Realtime 응답은 런타임에서 검증
+  - `src/index.css`를 진입점으로 유지하고 테마, 공통 컴포넌트, 페이지와 게임 스타일을 `src/styles/`로 분리
+
 - [ ] **1.4 CI/CD 및 자동 회귀 테스트 파이프라인 구축**
   - GitHub Actions 워크플로우 추가: PR/푸시마다 `pnpm typecheck`, `pnpm test`, `pnpm build`, 린트(ESLint/Prettier) 자동 실행
   - 임시 Postgres 컨테이너에서 `supabase/schema.sql` 적용 후 `supabase/regression.sql` 자동 검증

@@ -8,6 +8,7 @@ import {
 } from './blackjack';
 import type { Card } from './cards';
 import { CRASH_HOUSE_EDGE, evaluateCrashBet, generateCrashPoint } from './crash';
+import { getGameMathCard } from './mathInsights';
 import { evaluateSicBoBets, getSicBoBetHouseEdge, SICBO_SUM_MULTIPLIERS } from './sicbo';
 import { computeExactSlotRtp, evaluateSlotReels, SLOT_TOTAL_WEIGHT } from './slots';
 import { evaluateVideoPokerHand, isFourCardFlushDraw } from './videoPoker';
@@ -154,6 +155,15 @@ describe('Slots Engine', () => {
     expect(SLOT_TOTAL_WEIGHT).toBe(40);
     const rtp = computeExactSlotRtp();
     expect(rtp).toBeCloseTo(0.9528125, 6);
+  });
+
+  it('uses the engine RTP in the slot math card', () => {
+    const rtp = computeExactSlotRtp();
+    const card = getGameMathCard('slots');
+    const label = `${(rtp * 100).toFixed(2)}%`;
+    expect(card.rtpLabel).toBe(label);
+    expect(card.houseEdgeLabel).toBe(`${((1 - rtp) * 100).toFixed(2)}%`);
+    expect(card.formula).toContain(label);
   });
 
   it('detects near-miss and LDW (single cherry 0.5x) accurately', () => {

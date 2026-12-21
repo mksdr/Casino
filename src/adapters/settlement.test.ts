@@ -326,6 +326,16 @@ it('routes solo crash to direct Postgres RPCs and patches Realtime incrementally
   });
   expect(latest.players[0].balance).toBe(10500);
   expect(rpcCalls).toHaveLength(2);
+
+  // A malformed packet must leave the cache intact and trigger a snapshot refresh.
+  vi.useFakeTimers();
+  db.applyRealtimePayload('players', {
+    eventType: 'UPDATE',
+    new: { ...basePlayerRow, balance: 'invalid', solo_version: 3 },
+  });
+  expect(latest.players[0].balance).toBe(10500);
+  await vi.advanceTimersByTimeAsync(90);
+  expect(rpcCalls[2]?.name).toBe('get_casino_snapshot');
 });
 
 it('rolls back partial settlement and permits a complete retry', async () => {

@@ -1,0 +1,28 @@
+.display .ranking h2 {
+  font-size: 20px;
+}
+.display .ranking {
+  background: var(--paper);
+  border: 4px double var(--ink);
+}
+.display .ranking .text-sm {
+  font-size: clamp(16px, 1.3vw, 24px);
+}
+.display .ranking .text-ink {
+  overflow-wrap: anywhere;
+}
+.display header {
+  position: relative;
+  padding-block: 20px;
+}
+.display header::after,
+.display header::before {
+  content: '';
+  height: 6px;
+  position: absolute;
+  inset: 4px 0 auto;
+  background: radial-gradient(circle, var(--red) 2px, transparent 2.5px) 0 0 / 17px 6px;
+}
+.display header::after {
+  inset: auto 0 4px;
+}

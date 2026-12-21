@@ -1,4 +1,8 @@
 import type { GameType, RouletteVariant } from '../adapters/types';
+import { EXACT_SLOT_HOUSE_EDGE, EXACT_SLOT_RTP } from './slots';
+
+const slotRtpLabel = `${(EXACT_SLOT_RTP * 100).toFixed(2)}%`;
+const slotHouseEdgeLabel = `${(EXACT_SLOT_HOUSE_EDGE * 100).toFixed(2)}%`;
 
 export interface MathCardContent {
   gameType: GameType;
@@ -122,9 +126,9 @@ export function getGameMathCard(
         gameType: 'slots',
         title: '클래식 3릴 슬롯머신',
         subtitle: '가중치 확률, RTP(환수율), 그리고 니어미스 심리 효과',
-        houseEdgeLabel: '5.00%',
-        rtpLabel: '95.00%',
-        formula: 'RTP = Σ (각 심볼 조합 확률 × 배당률) ≈ 95.0%',
+        houseEdgeLabel: slotHouseEdgeLabel,
+        rtpLabel: slotRtpLabel,
+        formula: `RTP = Σ (각 심볼 조합 확률 × 배당률) ≈ ${slotRtpLabel}`,
         keyPoints: [
           '각 릴의 심볼은 동일한 빈도가 아니라 가중치(Weight)를 가지며, 3릴 독립 확률의 곱으로 당첨 확률이 결정됩니다.',
           '잭팟 심볼 2개가 맞고 마지막 1칸이 아깝게 빗나가는 니어미스(Near-miss)는 당첨이 가까워졌다는 착각을 유발합니다.',

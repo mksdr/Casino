@@ -1,0 +1,61 @@
+/* Player's desk */
+.player main {
+  padding: 8px 14px;
+  max-width: 1280px;
+}
+.player header {
+  padding: 5px 12px;
+}
+.player header > div {
+  max-width: 1252px;
+}
+.player main > * {
+  margin-block: 0;
+}
+.player nav {
+  gap: 0;
+  padding: 0;
+  border-bottom: 2px solid;
+  margin-bottom: 6px;
+}
+.player nav button {
+  flex: 1;
+  justify-content: center;
+  border: none;
+  background: none;
+  font-size: 14px;
+  padding: 8px;
+  border-radius: 0;
+}
+.player nav button[aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.player nav small {
+  font: bold 15px var(--font-mono);
+  color: var(--red);
+}
+.player nav button[aria-pressed='true'] small {
+  color: inherit;
+}
+.player nav button:disabled {
+  opacity: 0.5;
+}
+.player nav button span:last-child:not(:only-of-type) {
+  background: none;
+  color: inherit;
+  padding: 0;
+}
+.invitation {
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 4px;
+}
+.invitation button {
+  border-bottom: 1px solid;
+}
