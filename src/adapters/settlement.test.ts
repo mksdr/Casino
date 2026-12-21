@@ -338,6 +338,59 @@ it('routes solo crash to direct Postgres RPCs and patches Realtime incrementally
   expect(rpcCalls[2]?.name).toBe('get_casino_snapshot');
 });
 
+it.each([
+  { label: 'missing ID', old: {} },
+  { label: 'numeric ID', old: { id: 123 } },
+  { label: 'blank ID', old: { id: ' ' } },
+])('refreshes group bets after a Realtime DELETE with a $label', async ({ old }) => {
+  vi.useFakeTimers();
+  const db = new SupabaseAdapter('https://example.invalid', 'anon');
+  const bet = {
+    id: 'bet-1',
+    group_round_id: 'round-1',
+    player_id: 'player-1',
+    player_nickname: 'alice',
+    bet_payload: { kind: 'red' },
+    wager: 100,
+    payout: 0,
+    settled: false,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const snapshot = {
+    config: {
+      session_id: 's1',
+      initial_chips: 10000,
+      table_limit: 2000,
+      roulette_variant: 'european',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+    activeGroupRound: {
+      id: bet.group_round_id,
+      session_id: 's1',
+      game_type: 'roulette',
+      status: 'betting',
+      started_at: bet.created_at,
+    },
+    activeGroupBets: [bet],
+  };
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({ data: snapshot, error: null })
+    .mockResolvedValueOnce({ data: { ...snapshot, activeGroupBets: [] }, error: null });
+  Object.assign(db, { client: { rpc }, realtimeSetup: true });
+
+  let latest = await db.getSnapshot();
+  db.subscribe((next) => {
+    latest = next;
+  });
+  db.applyRealtimePayload('group_bets', { eventType: 'DELETE', old });
+  expect(latest.activeGroupBets.map(({ id }) => id)).toEqual([bet.id]);
+
+  await vi.advanceTimersByTimeAsync(90);
+  expect(rpc.mock.calls).toEqual([['get_casino_snapshot'], ['get_casino_snapshot']]);
+  expect(latest.activeGroupBets).toEqual([]);
+});
+
 it('rolls back partial settlement and permits a complete retry', async () => {
   const db = new LocalBroadcastAdapter();
   const p = await db.createOrResumePlayer('visitor');

@@ -171,8 +171,8 @@ export class SupabaseAdapter implements CasinoBackend {
     return true;
   }
 
-  private removeGroupBetFromCache(id: unknown): boolean {
-    if (!this.cachedSnapshot || typeof id !== 'string') return false;
+  private removeGroupBetFromCache(id: string): boolean {
+    if (!this.cachedSnapshot) return false;
     const next = this.cachedSnapshot.activeGroupBets.filter((b) => b.id !== id);
     if (next.length === this.cachedSnapshot.activeGroupBets.length) return false;
     this.cachedSnapshot = { ...this.cachedSnapshot, activeGroupBets: next };
@@ -226,7 +226,12 @@ export class SupabaseAdapter implements CasinoBackend {
         }
         case 'group_bets': {
           if (eventType === 'DELETE') {
-            changed = this.removeGroupBetFromCache(oldRow?.id);
+            const id = oldRow?.id;
+            if (typeof id !== 'string' || id.trim() === '') {
+              this.scheduleFullRefresh();
+              return;
+            }
+            changed = this.removeGroupBetFromCache(id);
           } else {
             changed = this.upsertGroupBetInCache(mapGroupBet(newRow));
           }
