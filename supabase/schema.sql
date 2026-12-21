@@ -80,6 +80,8 @@ create table if not exists public.group_bets (
 );
 
 create index if not exists idx_group_bets_round on public.group_bets(group_round_id);
+create index if not exists idx_group_bets_player_unsettled
+  on public.group_bets(player_id) where not settled;
 
 -- 6. 전체 플레이 로그 (대수의 법칙 그래프 원천)
 create table if not exists public.game_rounds (
@@ -100,6 +102,8 @@ create table if not exists public.game_rounds (
 );
 
 create index if not exists idx_game_rounds_session_time on public.game_rounds(session_id, created_at desc);
+create index if not exists idx_game_rounds_player_created on public.game_rounds(player_id, created_at desc);
+create index if not exists idx_game_rounds_group_round on public.game_rounds(group_round_id) where group_round_id is not null;
 
 -- ============================================================================
 -- Row Level Security (RLS)
@@ -184,6 +188,68 @@ revoke all on public.crash_private from public, anon, authenticated;
 drop function if exists public.record_solo_round(uuid,text,integer,integer,numeric,jsonb);
 drop function if exists public.place_group_bet(uuid,uuid,integer,jsonb);
 drop function if exists public.cashout_group_crash(uuid,uuid,numeric);
+drop function if exists public.cashout_group_crash(uuid,uuid,uuid);
+drop function if exists public.settle_due_crash(uuid);
+drop function if exists public.apply_solo(uuid,uuid,bigint,jsonb);
+
+-- 단일 왕복 스냅샷 조회 RPC (기존 3단계 직렬 조회 통합 + 서버 기준 시각 제공)
+create or replace function public.get_casino_snapshot()
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_cfg public.casino_config%rowtype;
+  v_players jsonb;
+  v_rounds jsonb;
+  v_active_group public.group_rounds%rowtype;
+  v_has_group boolean := false;
+  v_active_bets jsonb := '[]'::jsonb;
+  v_now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+begin
+  select * into strict v_cfg from public.casino_config where id = 1;
+
+  select coalesce(jsonb_agg(to_jsonb(p) order by p.created_at asc), '[]'::jsonb)
+    into v_players
+  from public.players p
+  where p.session_id = v_cfg.session_id;
+
+  select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at asc), '[]'::jsonb)
+    into v_rounds
+  from (
+    select *
+    from public.game_rounds
+    where session_id = v_cfg.session_id
+    order by created_at desc
+    limit 300
+  ) r;
+
+  select * into v_active_group
+  from public.group_rounds
+  where session_id = v_cfg.session_id
+  order by (status <> 'settled') desc, started_at desc
+  limit 1;
+  v_has_group := found;
+
+  if v_has_group then
+    select coalesce(jsonb_agg(to_jsonb(b) order by b.created_at asc), '[]'::jsonb)
+      into v_active_bets
+    from public.group_bets b
+    where b.group_round_id = v_active_group.id;
+  end if;
+
+  return jsonb_build_object(
+    'serverNowMs', v_now_ms,
+    'config', to_jsonb(v_cfg),
+    'players', v_players,
+    'rounds', v_rounds,
+    'activeGroupRound', case when v_has_group then to_jsonb(v_active_group) else null end,
+    'activeGroupBets', v_active_bets
+  );
+end;
+$$;
+grant execute on function public.get_casino_snapshot() to anon, authenticated;
 
 create or replace function public.join_player(p_name text,p_key uuid)
 returns public.players language plpgsql security definer set search_path=public as $$
@@ -223,42 +289,424 @@ end $$;
 revoke execute on function public.read_solo from public,anon,authenticated;
 grant execute on function public.read_solo to service_role;
 
-create or replace function public.apply_solo(p_id uuid,p_key uuid,p_version bigint,p_change jsonb)
-returns void language plpgsql security definer set search_path=public as $$
+create or replace function public.apply_solo(
+  p_id uuid,
+  p_key uuid,
+  p_version bigint,
+  p_change jsonb,
+  p_expect_idle boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
-  p players;
-  next_state jsonb := nullif(p_change->'pending','null'::jsonb);
-  r jsonb := nullif(p_change->'result','null'::jsonb);
+  p public.players;
+  v_round public.game_rounds;
+  v_has_round boolean := false;
+  next_state jsonb := nullif(p_change->'pending', 'null'::jsonb);
+  r jsonb := nullif(p_change->'result', 'null'::jsonb);
   debit integer := (p_change->>'debit')::integer;
-  w integer := coalesce((r->>'wager')::integer,0);
-  paid integer := coalesce((r->>'payout')::integer,0);
+  w integer := coalesce((r->>'wager')::integer, 0);
+  paid integer := coalesce((r->>'payout')::integer, 0);
   edge numeric := (r->>'houseEdge')::numeric;
-  ev numeric(12,4) := coalesce(-w*edge,0);
+  ev numeric(12,4) := coalesce(-w * edge, 0);
   broke boolean;
+  v_now_ms bigint;
 begin
-  select * into strict p from players where id=p_id for update;
-  perform _check_player(p_id,p_key);
+  select * into strict p from public.players where id = p_id for update;
+  perform public._check_player(p_id, p_key);
   if p_version is distinct from p.solo_version then raise exception 'STALE_ROUND'; end if;
-  if debit<0 or p.balance<debit or (p.solo_view is null and
-     (p.is_bankrupt or debit>(select table_limit from casino_config where id=1)))
+  if p_expect_idle and p.solo_view is not null then raise exception 'ROUND_IN_PROGRESS'; end if;
+  if debit < 0 or p.balance < debit or (p.solo_view is null and
+     (p.is_bankrupt or debit > (select table_limit from public.casino_config where id = 1)))
     then raise exception 'INSUFFICIENT_CHIPS'; end if;
-  update player_private set pending=next_state where player_id=p_id;
-  broke := r is not null and p.balance-debit+paid=0 and not exists
-    (select from group_bets where player_id=p_id and not settled);
-  update players set balance=balance-debit+paid,solo_view=next_state->'view',
-    solo_version=solo_version+1,total_wagered=total_wagered+w,total_won=total_won+paid,
-    peak_balance=greatest(peak_balance,balance-debit+paid),total_ev=total_ev+ev,
-    rounds_played=rounds_played+(r is not null)::int,is_bankrupt=broke,
-    bankrupt_count=bankrupt_count+broke::int,last_seen_at=now()
-  where id=p_id;
+  update public.player_private set pending = next_state where player_id = p_id;
+  broke := r is not null and p.balance - debit + paid = 0 and not exists
+    (select 1 from public.group_bets where player_id = p_id and not settled);
+  update public.players set balance = balance - debit + paid, solo_view = next_state->'view',
+    solo_version = solo_version + 1, total_wagered = total_wagered + w, total_won = total_won + paid,
+    peak_balance = greatest(peak_balance, balance - debit + paid), total_ev = total_ev + ev,
+    rounds_played = rounds_played + (r is not null)::int, is_bankrupt = broke,
+    bankrupt_count = bankrupt_count + broke::int, last_seen_at = now()
+  where id = p_id
+  returning * into p;
   if r is not null then
-    insert into game_rounds(session_id,player_id,player_nickname,game_type,mode,
-      wager,payout,net_profit,theoretical_ev,house_edge,outcome_summary)
-    values(p.session_id,p_id,p.nickname,r->>'gameType','solo',w,paid,paid-w,ev,edge,r->'outcomeSummary');
+    insert into public.game_rounds(session_id, player_id, player_nickname, game_type, mode,
+      wager, payout, net_profit, theoretical_ev, house_edge, outcome_summary)
+    values(p.session_id, p_id, p.nickname, r->>'gameType', 'solo', w, paid, paid - w, ev, edge, r->'outcomeSummary')
+    returning * into v_round;
+    v_has_round := true;
   end if;
-end $$;
-revoke execute on function public.apply_solo from public,anon,authenticated;
-grant execute on function public.apply_solo to service_role;
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  return jsonb_build_object(
+    'serverNowMs', v_now_ms,
+    'player', to_jsonb(p),
+    'round', case when v_has_round then to_jsonb(v_round) else null end
+  );
+end;
+$$;
+revoke execute on function public.apply_solo(uuid, uuid, bigint, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.apply_solo(uuid, uuid, bigint, jsonb, boolean) to service_role;
+
+-- 개인전 크래시 내부 정산 헬퍼 (비공개)
+create or replace function public._settle_solo_crash(
+  p_player public.players,
+  p_wager integer,
+  p_debit integer,
+  p_point numeric,
+  p_cashout numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_player public.players;
+  v_round public.game_rounds;
+  v_payout integer;
+  v_cashout numeric;
+  v_ev numeric(12,4) := round(-p_wager * 0.03, 4);
+  v_summary jsonb;
+  v_new_balance integer;
+  v_broke boolean;
+  v_now_ms bigint;
+begin
+  if p_cashout is not null and p_cashout >= 1.01 and p_cashout <= p_point and p_point > 1.00 then
+    v_cashout := p_cashout;
+    v_payout := floor(p_wager * p_cashout)::integer;
+  else
+    v_cashout := null;
+    v_payout := 0;
+  end if;
+
+  v_summary := jsonb_build_object('crashPoint', p_point, 'cashedOutAt', v_cashout);
+  v_new_balance := p_player.balance - p_debit + v_payout;
+  v_broke := v_new_balance = 0 and not exists (
+    select 1 from public.group_bets where player_id = p_player.id and not settled
+  );
+
+  update public.player_private set pending = null where player_id = p_player.id;
+
+  update public.players
+  set
+    balance = greatest(0, v_new_balance),
+    solo_view = null,
+    solo_version = solo_version + 1,
+    total_wagered = total_wagered + p_wager,
+    total_won = total_won + v_payout,
+    peak_balance = greatest(peak_balance, v_new_balance),
+    total_ev = total_ev + v_ev,
+    rounds_played = rounds_played + 1,
+    is_bankrupt = v_broke,
+    bankrupt_count = bankrupt_count + v_broke::int,
+    last_seen_at = now()
+  where id = p_player.id
+  returning * into v_player;
+
+  insert into public.game_rounds(
+    session_id, player_id, player_nickname, game_type, mode,
+    wager, payout, net_profit, theoretical_ev, house_edge, outcome_summary
+  ) values (
+    v_player.session_id, v_player.id, v_player.nickname, 'crash', 'solo',
+    p_wager, v_payout, v_payout - p_wager, v_ev, 0.03, v_summary
+  )
+  returning * into v_round;
+
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  return jsonb_build_object(
+    'serverNowMs', v_now_ms,
+    'player', to_jsonb(v_player),
+    'round', to_jsonb(v_round),
+    'result', jsonb_build_object(
+      'gameType', 'crash',
+      'wager', p_wager,
+      'payout', v_payout,
+      'houseEdge', 0.03,
+      'outcomeSummary', v_summary
+    )
+  );
+end;
+$$;
+revoke execute on function public._settle_solo_crash(public.players, integer, integer, numeric, numeric) from public, anon, authenticated;
+
+-- 개인전 크래시 시작 (단일 RPC, 1왕복)
+create or replace function public.solo_crash_start(
+  p_id uuid,
+  p_key uuid,
+  p_version bigint,
+  p_wager integer,
+  p_auto numeric default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_player public.players;
+  v_limit integer;
+  v_u double precision;
+  v_point numeric;
+  v_auto numeric := case when p_auto is not null then round(p_auto::numeric, 2) else null end;
+  v_now_ms bigint;
+  v_view jsonb;
+begin
+  select * into strict v_player from public.players where id = p_id for update;
+  perform public._check_player(p_id, p_key);
+  if p_version is distinct from v_player.solo_version then
+    raise exception 'STALE_ROUND';
+  end if;
+  if v_player.solo_view is not null then
+    raise exception 'ROUND_IN_PROGRESS';
+  end if;
+
+  select table_limit into v_limit from public.casino_config where id = 1;
+  if p_wager is null or p_wager <= 0 or v_player.is_bankrupt
+     or v_player.balance < p_wager or p_wager > v_limit then
+    raise exception 'INSUFFICIENT_CHIPS';
+  end if;
+  if v_auto is not null and (v_auto < 1.05 or v_auto > 500) then
+    raise exception 'INVALID_BET';
+  end if;
+
+  v_u := random();
+  if v_u < 0.03 then
+    v_point := 1.00;
+  else
+    v_point := least(500.00, greatest(1.00, trunc((0.97 / (1.0 - v_u))::numeric, 2)));
+  end if;
+
+  if v_point = 1.00 then
+    return public._settle_solo_crash(v_player, p_wager, p_wager, 1.00, null);
+  end if;
+
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  v_view := jsonb_build_object(
+    'game', 'crash',
+    'wager', p_wager,
+    'started', v_now_ms,
+    'auto', v_auto
+  );
+
+  update public.player_private
+  set pending = jsonb_build_object('view', v_view, 'point', v_point)
+  where player_id = p_id;
+
+  update public.players
+  set
+    balance = balance - p_wager,
+    solo_view = v_view,
+    solo_version = solo_version + 1,
+    last_seen_at = now()
+  where id = p_id
+  returning * into v_player;
+
+  return jsonb_build_object(
+    'serverNowMs', v_now_ms,
+    'player', to_jsonb(v_player),
+    'round', null,
+    'result', null
+  );
+end;
+$$;
+grant execute on function public.solo_crash_start(uuid, uuid, bigint, integer, numeric) to anon, authenticated;
+
+-- 개인전 크래시 캐시아웃 (단일 RPC + 최대 350ms 지연 보정 + 경합 복구)
+create or replace function public.solo_crash_cashout(
+  p_id uuid,
+  p_key uuid,
+  p_version bigint,
+  p_claimed_at_ms bigint default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_player public.players;
+  v_pending jsonb;
+  v_round public.game_rounds;
+  v_wager integer;
+  v_started_ms bigint;
+  v_auto numeric;
+  v_point numeric;
+  v_now_ms bigint;
+  v_deadline_ms bigint;
+  v_auto_ms bigint;
+  v_effective_ms bigint;
+  v_cashout numeric;
+begin
+  select * into strict v_player from public.players where id = p_id for update;
+  perform public._check_player(p_id, p_key);
+
+  select pending into v_pending from public.player_private where player_id = p_id;
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+
+  -- 직전 백그라운드 tick에 의해 이미 정산된 경우 에러 대신 최신 정산 결과를 그대로 반환
+  if v_pending is null or v_pending->'view'->>'game' <> 'crash' then
+    if v_player.solo_view is null and v_player.solo_version = p_version + 1 then
+      select * into v_round
+      from public.game_rounds
+      where player_id = p_id and mode = 'solo' and game_type = 'crash'
+      order by created_at desc
+      limit 1;
+      if found then
+        return jsonb_build_object(
+          'serverNowMs', v_now_ms,
+          'player', to_jsonb(v_player),
+          'round', to_jsonb(v_round),
+          'result', jsonb_build_object(
+            'gameType', 'crash',
+            'wager', v_round.wager,
+            'payout', v_round.payout,
+            'houseEdge', v_round.house_edge,
+            'outcomeSummary', v_round.outcome_summary
+          )
+        );
+      end if;
+    end if;
+    raise exception 'STALE_ROUND';
+  end if;
+
+  if p_version is distinct from v_player.solo_version then
+    raise exception 'STALE_ROUND';
+  end if;
+
+  v_wager := (v_pending->'view'->>'wager')::integer;
+  v_started_ms := (v_pending->'view'->>'started')::bigint;
+  v_auto := nullif(v_pending->'view'->>'auto', '')::numeric;
+  v_point := (v_pending->>'point')::numeric;
+  v_deadline_ms := v_started_ms + round((ln(v_point::double precision) / 0.068) * 1000.0)::bigint;
+  v_auto_ms := case
+    when v_auto is not null then v_started_ms + round((ln(v_auto::double precision) / 0.068) * 1000.0)::bigint
+    else null
+  end;
+
+  -- 최대 350ms 네트워크 지연 보정 윈도우 (미래 시각 불가, 시작 시각 이전 불가)
+  v_effective_ms := greatest(
+    v_started_ms,
+    least(v_now_ms, greatest(v_now_ms - 350, coalesce(p_claimed_at_ms, v_now_ms)))
+  );
+
+  if v_auto is not null and v_auto <= v_point and (v_effective_ms >= v_auto_ms or v_now_ms >= v_deadline_ms) then
+    v_cashout := v_auto;
+  elsif v_effective_ms < v_deadline_ms and v_point > 1.00 then
+    v_cashout := least(
+      v_point,
+      greatest(1.01, round(exp(0.068 * greatest(0.0, (v_effective_ms - v_started_ms) / 1000.0))::numeric, 2))
+    );
+  else
+    v_cashout := null;
+  end if;
+
+  return public._settle_solo_crash(v_player, v_wager, 0, v_point, v_cashout);
+end;
+$$;
+grant execute on function public.solo_crash_cashout(uuid, uuid, bigint, bigint) to anon, authenticated;
+
+-- 개인전 크래시 상태 확인/자동 정산 (락 없는 빠른 사전 체크)
+create or replace function public.solo_crash_tick(
+  p_id uuid,
+  p_key uuid,
+  p_version bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_player public.players;
+  v_pending jsonb;
+  v_wager integer;
+  v_started_ms bigint;
+  v_auto numeric;
+  v_point numeric;
+  v_now_ms bigint;
+  v_deadline_ms bigint;
+  v_auto_ms bigint;
+  v_auto_hit boolean;
+  v_crashed boolean;
+begin
+  perform public._check_player(p_id, p_key);
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+
+  -- 비행 중에는 행 잠금 없이 빠르게 확인해 cashout 요청과 경합하지 않음
+  select * into v_player from public.players where id = p_id;
+  select pending into v_pending from public.player_private where player_id = p_id;
+
+  if not found or v_pending is null or v_pending->'view'->>'game' <> 'crash'
+     or p_version is distinct from v_player.solo_version then
+    return jsonb_build_object(
+      'serverNowMs', v_now_ms,
+      'alreadySettled', true,
+      'player', case when v_player.id is not null then to_jsonb(v_player) else null end,
+      'round', null,
+      'result', null
+    );
+  end if;
+
+  v_started_ms := (v_pending->'view'->>'started')::bigint;
+  v_auto := nullif(v_pending->'view'->>'auto', '')::numeric;
+  v_point := (v_pending->>'point')::numeric;
+  v_deadline_ms := v_started_ms + round((ln(v_point::double precision) / 0.068) * 1000.0)::bigint;
+  v_auto_ms := case
+    when v_auto is not null then v_started_ms + round((ln(v_auto::double precision) / 0.068) * 1000.0)::bigint
+    else null
+  end;
+
+  v_auto_hit := v_auto is not null and v_auto <= v_point and v_now_ms >= v_auto_ms;
+  -- 150ms 쿠션으로 직전 수동 캐시아웃 패킷과의 경합을 최소화
+  v_crashed := v_now_ms >= v_deadline_ms + 150;
+
+  if not v_auto_hit and not v_crashed then
+    return jsonb_build_object(
+      'serverNowMs', v_now_ms,
+      'alreadySettled', false,
+      'player', null,
+      'round', null,
+      'result', null
+    );
+  end if;
+
+  -- 정산 시점에만 행 잠금 후 재검증
+  select * into strict v_player from public.players where id = p_id for update;
+  select pending into v_pending from public.player_private where player_id = p_id;
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+
+  if v_pending is null or v_pending->'view'->>'game' <> 'crash'
+     or p_version is distinct from v_player.solo_version then
+    return jsonb_build_object(
+      'serverNowMs', v_now_ms,
+      'alreadySettled', true,
+      'player', to_jsonb(v_player),
+      'round', null,
+      'result', null
+    );
+  end if;
+
+  v_wager := (v_pending->'view'->>'wager')::integer;
+  v_started_ms := (v_pending->'view'->>'started')::bigint;
+  v_auto := nullif(v_pending->'view'->>'auto', '')::numeric;
+  v_point := (v_pending->>'point')::numeric;
+  v_deadline_ms := v_started_ms + round((ln(v_point::double precision) / 0.068) * 1000.0)::bigint;
+  v_auto_ms := case
+    when v_auto is not null then v_started_ms + round((ln(v_auto::double precision) / 0.068) * 1000.0)::bigint
+    else null
+  end;
+
+  if v_auto is not null and v_auto <= v_point and v_now_ms >= v_auto_ms then
+    return public._settle_solo_crash(v_player, v_wager, 0, v_point, v_auto);
+  end if;
+
+  return public._settle_solo_crash(v_player, v_wager, 0, v_point, null);
+end;
+$$;
+grant execute on function public.solo_crash_tick(uuid, uuid, bigint) to anon, authenticated;
 
 
 create or replace function public.place_group_bet(
@@ -313,14 +761,19 @@ begin
   )
   returning * into v_bet;
 
-  return jsonb_build_object('player', to_jsonb(v_player), 'bet', to_jsonb(v_bet));
+  return jsonb_build_object(
+    'serverNowMs', floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
+    'player', to_jsonb(v_player),
+    'bet', to_jsonb(v_bet)
+  );
 end;
 $$;
 
 create or replace function public.cashout_group_crash(
   p_group_round_id uuid,
   p_player_id uuid,
-  p_key uuid
+  p_key uuid,
+  p_claimed_at_ms bigint default null
 )
 returns jsonb
 language plpgsql
@@ -330,28 +783,68 @@ as $$
 declare
   v_gr public.group_rounds%rowtype;
   v_bet public.group_bets%rowtype;
+  v_point numeric;
+  v_deadline timestamptz;
+  v_started_ms bigint;
+  v_deadline_ms bigint;
+  v_now_ms bigint;
+  v_effective_ms bigint;
+  v_mult numeric;
 begin
-  perform _check_player(p_player_id,p_key);
-  select * into v_gr from public.group_rounds where id = p_group_round_id for update;
+  perform public._check_player(p_player_id, p_key);
+  -- FOR SHARE로 동시 캐시아웃 참가자 간 블로킹을 없애고 정산(FOR UPDATE)과만 안전하게 직렬화
+  select * into v_gr from public.group_rounds where id = p_group_round_id for share;
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+
   if not found or v_gr.game_type <> 'crash' or v_gr.status <> 'revealing' then
-    return null;
+    return jsonb_build_object('serverNowMs', v_now_ms, 'bet', null);
   end if;
 
+  v_started_ms := (v_gr.config->>'startedAtMs')::bigint;
+  if v_started_ms is null or v_now_ms < v_started_ms then
+    -- 1.5초 발사 카운트다운 중에는 캐시아웃 불가
+    return jsonb_build_object('serverNowMs', v_now_ms, 'bet', null);
+  end if;
+
+  select point, deadline into v_point, v_deadline
+  from public.crash_private
+  where round_id = v_gr.id;
+
+  if not found or v_point <= 1.00 then
+    return jsonb_build_object('serverNowMs', v_now_ms, 'bet', null);
+  end if;
+
+  v_deadline_ms := floor(extract(epoch from v_deadline) * 1000)::bigint;
+  v_effective_ms := greatest(
+    v_started_ms,
+    least(v_now_ms, greatest(v_now_ms - 350, coalesce(p_claimed_at_ms, v_now_ms)))
+  );
+
+  if v_effective_ms >= v_deadline_ms then
+    return jsonb_build_object('serverNowMs', v_now_ms, 'bet', null);
+  end if;
+
+  v_mult := least(
+    v_point,
+    greatest(1.01, round(exp(0.068 * greatest(0.0, (v_effective_ms - v_started_ms) / 1000.0))::numeric, 2))
+  );
+
   update public.group_bets
-  set cashout_multiplier = greatest(1.01,round(exp(0.068*(extract(epoch from clock_timestamp())-(v_gr.config->>'startedAtMs')::numeric/1000)),2))
+  set cashout_multiplier = v_mult
   where group_round_id = p_group_round_id
     and player_id = p_player_id
-    and exists(select from crash_private where round_id=v_gr.id and clock_timestamp()<deadline)
     and cashout_multiplier is null
     and settled = false
   returning * into v_bet;
 
   if not found then
-    return null;
+    return jsonb_build_object('serverNowMs', v_now_ms, 'bet', null);
   end if;
-  return to_jsonb(v_bet);
+
+  return jsonb_build_object('serverNowMs', v_now_ms, 'bet', to_jsonb(v_bet));
 end;
 $$;
+grant execute on function public.cashout_group_crash(uuid, uuid, uuid, bigint) to anon, authenticated;
 
 -- ============================================================================
 -- 호스트 전용 보안 RPC (서버측 PIN 검증)
@@ -496,18 +989,31 @@ set search_path = public
 as $$
 declare
   v_gr public.group_rounds%rowtype;
+  v_u double precision;
+  v_point numeric;
+  v_start_ts timestamptz;
 begin
   perform public._assert_host_pin(p_pin);
 
-  select * into strict v_gr from group_rounds where id=p_round_id for update;
-  if v_gr.status not in ('betting','locked') or p_next_status not in ('locked','revealing')
+  select * into strict v_gr from public.group_rounds where id = p_round_id for update;
+  if v_gr.status not in ('betting', 'locked') or p_next_status not in ('locked', 'revealing')
     then raise exception 'INVALID_TRANSITION'; end if;
-  if v_gr.game_type='crash' and p_next_status='revealing' then
-    insert into crash_private(round_id,point,deadline)
-      select p_round_id,m,clock_timestamp()+make_interval(secs=>ln(m)/0.068)
-      from (select least(500,greatest(1,trunc((0.97/(1-random()))::numeric,2))) m) t;
-    p_config_patch:=jsonb_build_object('startedAtMs',floor(extract(epoch from clock_timestamp())*1000));
-    p_result:=null;
+  if v_gr.game_type = 'crash' and p_next_status = 'revealing' then
+    v_u := random();
+    if v_u < 0.03 then
+      v_point := 1.00;
+    else
+      v_point := least(500.00, greatest(1.00, trunc((0.97 / (1.0 - v_u))::numeric, 2)));
+    end if;
+    -- 전 기기 동시 1.00x 출발을 위한 1.5초 동기화 카운트다운
+    v_start_ts := clock_timestamp() + interval '1500 milliseconds';
+    insert into public.crash_private(round_id, point, deadline)
+    values (p_round_id, v_point, v_start_ts + make_interval(secs => ln(v_point::double precision) / 0.068));
+    p_config_patch := jsonb_build_object(
+      'startedAtMs', floor(extract(epoch from v_start_ts) * 1000)::bigint,
+      'countdownMs', 1500
+    );
+    p_result := null;
   end if;
   update public.group_rounds
   set
@@ -628,20 +1134,54 @@ begin
 end $$;
 
 create or replace function public.settle_due_crash(p_id uuid)
-returns boolean language plpgsql security definer set search_path=public as $$
-declare m numeric; items jsonb;
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  m numeric;
+  items jsonb;
+  v_now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
 begin
-  perform 1 from group_rounds where id=p_id and status='revealing' and game_type='crash' for update;
-  if not found then return null; end if;
-  select point into m from crash_private where round_id=p_id and deadline<=clock_timestamp();
-  if not found then return false; end if;
-  select jsonb_agg(jsonb_build_object('betId',id,'playerId',player_id,'wager',wager,
-    'payout',case when cashout_multiplier between 1.01 and m then floor(wager*cashout_multiplier) else 0 end,
-    'houseEdge',0.03,'outcomeSummary',jsonb_build_object('crashPoint',m,'cashoutMultiplier',cashout_multiplier)))
-    into items from group_bets where group_round_id=p_id and not settled;
-  perform _settle_group(p_id,jsonb_build_object('crashPoint',m),items);
-  return true;
-end $$;
+  -- 락 없는 빠른 사전 체크: 유예 윈도우(350ms) 경과 전에는 group_rounds 락을 전혀 잡지 않음
+  select point into m
+  from public.crash_private
+  where round_id = p_id
+    and clock_timestamp() >= deadline + interval '350 milliseconds';
+  if not found then
+    return jsonb_build_object('settled', false, 'serverNowMs', v_now_ms);
+  end if;
+
+  -- SKIP LOCKED로 다수 기기 동시 호출 시 1개만 정산하고 나머지는 대기 없이 반환
+  perform 1
+  from public.group_rounds
+  where id = p_id and status = 'revealing' and game_type = 'crash'
+  for update skip locked;
+  if not found then
+    return jsonb_build_object('settled', false, 'serverNowMs', v_now_ms);
+  end if;
+
+  select jsonb_agg(jsonb_build_object(
+    'betId', id,
+    'playerId', player_id,
+    'wager', wager,
+    'payout', case when cashout_multiplier between 1.01 and m then floor(wager * cashout_multiplier) else 0 end,
+    'houseEdge', 0.03,
+    'outcomeSummary', jsonb_build_object('crashPoint', m, 'cashoutMultiplier', cashout_multiplier)
+  ))
+    into items
+  from public.group_bets
+  where group_round_id = p_id and not settled;
+
+  perform public._settle_group(p_id, jsonb_build_object('crashPoint', m), items);
+  return jsonb_build_object(
+    'settled', true,
+    'serverNowMs', floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+  );
+end;
+$$;
+grant execute on function public.settle_due_crash(uuid) to anon, authenticated;
 
 create or replace function public.host_cancel_group_round(
   p_pin text,

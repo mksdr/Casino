@@ -36,6 +36,7 @@ export const VideoPokerGame: React.FC = () => {
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
     null,
   );
+  const [busy, setBusy] = useState(false);
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -46,6 +47,8 @@ export const VideoPokerGame: React.FC = () => {
   const effectiveWager = Math.min(wager, maxAllowed);
 
   const handleDeal = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
       setBanner(null);
       setHeld(Array(5).fill(false));
@@ -53,17 +56,20 @@ export const VideoPokerGame: React.FC = () => {
       soundEngine.play('card');
     } catch (err) {
       setBanner({ text: String(err), tone: 'loss' });
+    } finally {
+      setBusy(false);
     }
   };
 
   const toggleHold = (idx: number) => {
-    if (phase !== 'holding') return;
+    if (phase !== 'holding' || busy) return;
     soundEngine.play('chip');
     setHeld((prev) => prev.map((v, i) => (i === idx ? !v : v)));
   };
 
   const handleDraw = async () => {
-    if (phase !== 'holding') return;
+    if (phase !== 'holding' || busy) return;
+    setBusy(true);
     soundEngine.play('card');
 
     const fourCardFlush = isFourCardFlushDraw(hand, held);
@@ -115,6 +121,8 @@ export const VideoPokerGame: React.FC = () => {
         text: err instanceof Error ? err.message : '정산 중 오류가 발생했습니다.',
         tone: 'loss',
       });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -241,8 +249,9 @@ export const VideoPokerGame: React.FC = () => {
           {phase === 'holding' ? (
             <button
               type="button"
+              disabled={busy}
               onClick={handleDraw}
-              className="w-full  inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
               <RefreshCw className="h-4 w-4" />
               유지 {held.filter(Boolean).length}장 남기고 나머지{' '}
@@ -264,7 +273,7 @@ export const VideoPokerGame: React.FC = () => {
               </div>
               <button
                 type="button"
-                disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
+                disabled={busy || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
                 onClick={handleDeal}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
               >

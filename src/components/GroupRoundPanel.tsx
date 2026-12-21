@@ -31,7 +31,7 @@ interface GroupRoundPanelProps {
   player: Player;
   tableLimit: number;
   onPlaceBet: (wager: number, betPayload: Record<string, unknown>) => Promise<void>;
-  onCashoutCrash?: (multiplier: number) => Promise<void>;
+  onCashoutCrash?: (multiplier: number, claimedAtMs: number) => Promise<GroupBet | null>;
 }
 
 const ROULETTE_QUICK_CHOICES: Array<{ kind: RouletteBetKind; label: string; odds: string; cls: string }> = [
@@ -67,7 +67,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   onPlaceBet,
   onCashoutCrash,
 }) => {
-  const { openGuideModal } = useCasino();
+  const { openGuideModal, getServerNow } = useCasino();
   const [wager, setWager] = useState(Math.min(500, player.balance, tableLimit));
   const [selectedRoulette, setSelectedRoulette] = useState<{ kind: RouletteBetKind; value?: string }>({
     kind: 'red',
@@ -75,6 +75,9 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   const [selectedBaccarat, setSelectedBaccarat] = useState<BaccaratBetTarget>('banker');
   const [selectedSicBo, setSelectedSicBo] = useState<SicBoBetKind>('big');
   const [liveCrashMult, setLiveCrashMult] = useState(1.0);
+  const [countdownMs, setCountdownMs] = useState(0);
+  const [pendingCashoutMult, setPendingCashoutMult] = useState<number | null>(null);
+  const [cashoutNotice, setCashoutNotice] = useState<string | null>(null);
   const [cashingOut, setCashingOut] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,14 +89,21 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   const myTotalWager = useMemo(() => myBets.reduce((s, b) => s + b.wager, 0), [myBets]);
   const remainingLimit = Math.max(0, Math.min(player.balance, tableLimit - myTotalWager));
 
-  // Live Crash multiplier clock synced from round.config.startedAtMs
+  // Live Crash multiplier clock synced with server clock + 1.5s pre-launch countdown
+  useEffect(() => {
+    setCashoutNotice(null);
+    setPendingCashoutMult(null);
+  }, [round.id]);
+
   useEffect(() => {
     if (round.gameType !== 'crash') return;
     if (round.status === 'settled' && round.result?.crashPoint) {
+      setCountdownMs(0);
       setLiveCrashMult(Number(round.result.crashPoint));
       return;
     }
     if (round.status !== 'revealing' || !round.config?.startedAtMs) {
+      setCountdownMs(0);
       setLiveCrashMult(1.0);
       return;
     }
@@ -101,13 +111,20 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
     const startMs = Number(round.config.startedAtMs);
     let rafId = 0;
     const loop = () => {
-      const elapsed = Math.max(0, (Date.now() - startMs) / 1000);
-      setLiveCrashMult(multiplierAtSeconds(elapsed));
+      const nowMs = getServerNow();
+      if (nowMs < startMs) {
+        setCountdownMs(startMs - nowMs);
+        setLiveCrashMult(1.0);
+      } else {
+        setCountdownMs(0);
+        const elapsed = Math.max(0, (nowMs - startMs) / 1000);
+        setLiveCrashMult(multiplierAtSeconds(elapsed));
+      }
       rafId = requestAnimationFrame(loop);
     };
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [round.gameType, round.status, round.config, round.result]);
+  }, [round.gameType, round.status, round.config, round.result, getServerNow]);
 
   const statusBadge =
     round.status === 'betting'
@@ -159,12 +176,26 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   };
 
   const handleGroupCashout = async () => {
-    if (!onCashoutCrash || cashingOut || round.status !== 'revealing') return;
+    if (!onCashoutCrash || cashingOut || round.status !== 'revealing' || countdownMs > 0) return;
+    const claimedAtMs = getServerNow();
+    const startMs = Number(round.config?.startedAtMs ?? 0);
+    const frozenMult = Math.max(
+      1.01,
+      multiplierAtSeconds(Math.max(0, (claimedAtMs - startMs) / 1000)),
+    );
     setCashingOut(true);
+    setPendingCashoutMult(frozenMult);
+    setCashoutNotice(null);
     try {
-      await onCashoutCrash(Math.max(1.01, liveCrashMult));
+      const bet = await onCashoutCrash(frozenMult, claimedAtMs);
+      if (!bet) {
+        setCashoutNotice('아쉽게도 이미 크래시된 시점이었습니다.');
+      }
+    } catch (err) {
+      setCashoutNotice(err instanceof Error ? err.message : '캐시아웃 처리 중 오류가 발생했습니다.');
     } finally {
       setCashingOut(false);
+      setPendingCashoutMult(null);
     }
   };
 
@@ -371,27 +402,41 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
         <div className="space-y-4">
           <div className="rounded-sm border border-ink/30 bg-paper/90 p-5 text-center space-y-2">
             <p className="text-xs text-ink">단체전 실시간 배율</p>
+            {round.status === 'revealing' && countdownMs > 0 && (
+              <p className="inline-flex items-center gap-1 rounded-full bg-vermilion/20 px-3 py-1 font-mono text-xs font-extrabold text-vermilion">
+                발사 카운트다운 {(countdownMs / 1000).toFixed(1)}초 · 곧 1.00x 동시 출발!
+              </p>
+            )}
             <p
               className={`font-mono text-5xl font-extrabold tabular-nums ${
-                round.status === 'revealing'
-                  ? 'text-ink'
-                  : round.status === 'settled'
-                    ? 'text-vermilion'
-                    : 'text-ink'
+                pendingCashoutMult !== null
+                  ? 'text-jade'
+                  : round.status === 'revealing'
+                    ? 'text-ink'
+                    : round.status === 'settled'
+                      ? 'text-vermilion'
+                      : 'text-ink'
               }`}
             >
-              {liveCrashMult.toFixed(2)}x
+              {(pendingCashoutMult ?? liveCrashMult).toFixed(2)}x
             </p>
             {round.status === 'revealing' && myCrashBet && !myCrashBet.cashoutMultiplier && (
               <button
                 type="button"
-                disabled={cashingOut}
+                disabled={cashingOut || countdownMs > 0}
                 onClick={handleGroupCashout}
-                className="mt-2 w-full max-w-sm  inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper "
+                className="mt-2 w-full max-w-sm inline-flex items-center justify-center gap-2 rounded-sm press py-4 text-base font-extrabold text-paper disabled:opacity-60"
               >
                 <TrendingUp className="h-5 w-5" />
-                지금 멈추기 · 캐시아웃! ({Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩 수령)
+                {countdownMs > 0
+                  ? `발사 대기 중... (${(countdownMs / 1000).toFixed(1)}초)`
+                  : pendingCashoutMult !== null
+                    ? `${pendingCashoutMult.toFixed(2)}x 캐시아웃 확정 중...`
+                    : `지금 멈추기 · 캐시아웃! (${Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩 수령)`}
               </button>
+            )}
+            {cashoutNotice && (
+              <p className="text-xs font-bold text-vermilion">{cashoutNotice}</p>
             )}
             {myCrashBet && myCrashBet.cashoutMultiplier && (
               <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 font-mono text-xs font-bold text-jade">

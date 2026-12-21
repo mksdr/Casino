@@ -34,7 +34,12 @@ interface CasinoContextValue {
   placeGroupBet: (
     input: Omit<PlaceGroupBetInput, 'playerId'>,
   ) => Promise<{ player: Player; bet: import('../adapters').GroupBet }>;
-  cashoutGroupCrash: (groupRoundId: string, multiplier: number) => Promise<void>;
+  cashoutGroupCrash: (
+    groupRoundId: string,
+    multiplier: number,
+    claimedAtMs?: number,
+  ) => Promise<import('../adapters').GroupBet | null>;
+  getServerNow: () => number;
   refreshSnapshot: () => Promise<void>;
   isGuideExpanded: (game: GameType) => boolean;
   toggleGuideExpanded: (game: GameType) => void;
@@ -184,6 +189,10 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const group = snapshot?.activeGroupRound;
   const flyingId = group?.gameType === 'crash' && group.status === 'revealing' ? group.id : null;
+  const flyingStartMs =
+    group?.gameType === 'crash' && group.status === 'revealing'
+      ? Number(group.config?.startedAtMs ?? 0)
+      : 0;
   useEffect(() => {
     if (!flyingId) return;
     let stopped = false;
@@ -194,14 +203,18 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         /* Retry while this round is still live. */
       }
-      if (!stopped) timer = setTimeout(poll, 500);
+      if (!stopped) {
+        const jitterMs = 600 + Math.floor(Math.random() * 300);
+        timer = setTimeout(poll, jitterMs);
+      }
     };
-    void poll();
+    const waitForLaunchMs = Math.max(0, flyingStartMs - backend.getServerNow());
+    timer = setTimeout(poll, waitForLaunchMs > 0 ? waitForLaunchMs + 250 : 250);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [backend, flyingId]);
+  }, [backend, flyingId, flyingStartMs]);
 
   const placeGroupBet = useCallback(
     async (input: Omit<PlaceGroupBetInput, 'playerId'>) => {
@@ -214,14 +227,22 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const cashoutGroupCrash = useCallback(
-    async (groupRoundId: string, multiplier: number) => {
-      if (!currentPlayer) return;
-      const bet = await backend.cashoutGroupCrash(groupRoundId, currentPlayer.id, multiplier);
-      if (!bet) return;
+    async (groupRoundId: string, multiplier: number, claimedAtMs?: number) => {
+      if (!currentPlayer) return null;
+      const bet = await backend.cashoutGroupCrash(
+        groupRoundId,
+        currentPlayer.id,
+        multiplier,
+        claimedAtMs,
+      );
+      if (!bet) return null;
       soundEngine.play('win');
+      return bet;
     },
     [backend, currentPlayer],
   );
+
+  const getServerNow = useCallback(() => backend.getServerNow(), [backend]);
 
   const refreshSnapshot = useCallback(async () => {
     const snap = await backend.getSnapshot();
@@ -272,6 +293,7 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     playSolo,
     placeGroupBet,
     cashoutGroupCrash,
+    getServerNow,
     refreshSnapshot,
     isGuideExpanded,
     toggleGuideExpanded,

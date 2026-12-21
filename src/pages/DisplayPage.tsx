@@ -17,8 +17,9 @@ import { RoulettePocket } from '../engine/roulette';
 import { SicBoOutcome } from '../engine/sicbo';
 
 export const DisplayPage: React.FC = () => {
-  const { snapshot, loading, muted, toggleMute } = useCasino();
+  const { snapshot, loading, muted, toggleMute, getServerNow } = useCasino();
   const [liveCrashMult, setLiveCrashMult] = useState(1.0);
+  const [crashCountdownMs, setCrashCountdownMs] = useState(0);
 
   const activeGroup = snapshot?.activeGroupRound ?? null;
   const activeBets = snapshot?.activeGroupBets ?? [];
@@ -27,19 +28,27 @@ export const DisplayPage: React.FC = () => {
   useEffect(() => {
     if (!activeGroup || activeGroup.gameType !== 'crash') return;
     if (activeGroup.status !== 'revealing' || !activeGroup.config?.startedAtMs) {
+      setCrashCountdownMs(0);
       setLiveCrashMult(1.0);
       return;
     }
     const startMs = Number(activeGroup.config.startedAtMs);
     let raf = 0;
     const tick = () => {
-      const elapsed = Math.max(0, (Date.now() - startMs) / 1000);
-      setLiveCrashMult(multiplierAtSeconds(elapsed));
+      const nowMs = getServerNow();
+      if (nowMs < startMs) {
+        setCrashCountdownMs(startMs - nowMs);
+        setLiveCrashMult(1.0);
+      } else {
+        setCrashCountdownMs(0);
+        const elapsed = Math.max(0, (nowMs - startMs) / 1000);
+        setLiveCrashMult(multiplierAtSeconds(elapsed));
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [activeGroup]);
+  }, [activeGroup, getServerNow]);
 
   const rankedPlayers = useMemo(() => {
     if (!snapshot) return [];
@@ -202,15 +211,21 @@ export const DisplayPage: React.FC = () => {
                 {activeGroup.gameType === 'crash' && (
                   <div className="w-full rounded-sm border border-ink/40 bg-paper/90 p-8 text-center space-y-2">
                     <p className="text-xs uppercase tracking-widest text-ink">
-                      LIVE MULTIPLIER
+                      {activeGroup.status === 'revealing' && crashCountdownMs > 0
+                        ? 'LAUNCH COUNTDOWN'
+                        : 'LIVE MULTIPLIER'}
                     </p>
                     <p className="font-mono text-7xl font-extrabold text-ink tabular-nums">
-                      {liveCrashMult.toFixed(2)}x
+                      {activeGroup.status === 'revealing' && crashCountdownMs > 0
+                        ? `${(crashCountdownMs / 1000).toFixed(1)}s`
+                        : `${liveCrashMult.toFixed(2)}x`}
                     </p>
                     <p className="text-xs text-ink">
-                      {activeGroup.status === 'revealing'
-                        ? '터지기 전에 기기에서 캐시아웃을 누르세요!'
-                        : '참가자 탑승 대기 중'}
+                      {activeGroup.status === 'revealing' && crashCountdownMs > 0
+                        ? '곧 전 기기가 1.00x에서 동시에 발사됩니다!'
+                        : activeGroup.status === 'revealing'
+                          ? '터지기 전에 기기에서 캐시아웃을 누르세요!'
+                          : '참가자 탑승 대기 중'}
                     </p>
                   </div>
                 )}

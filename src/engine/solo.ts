@@ -25,6 +25,8 @@ import {
   secondsForMultiplier,
 } from './crash.ts';
 
+export const MAX_CASHOUT_GRACE_MS = 350;
+
 export type Move = 'hit' | 'stand' | 'split' | 'double';
 export type Action =
   | { kind: 'roulette'; bets: RouletteBet[]; variant: RouletteVariant }
@@ -32,7 +34,8 @@ export type Action =
   | { kind: 'baccarat'; target: BaccaratBetTarget; wager: number }
   | { kind: 'slots' | 'blackjack' | 'videopoker'; wager: number }
   | { kind: 'crash'; wager: number; auto: number | null }
-  | { kind: Move | 'cashout' | 'tick' }
+  | { kind: Move | 'tick' }
+  | { kind: 'cashout'; claimedAt?: number }
   | { kind: 'draw'; held: boolean[] };
 
 interface Hand {
@@ -147,14 +150,30 @@ export function advance(
     }
     if (game === 'crash') {
       check(action.kind === 'tick' || action.kind === 'cashout');
-      const seconds = Math.max(0, (now - view.started) / 1000);
-      const elapsed = seconds >= secondsForMultiplier(point!);
+      const deadlineMs = view.started + Math.round(secondsForMultiplier(point!) * 1000);
+      const autoMs =
+        view.auto !== null ? view.started + Math.round(secondsForMultiplier(view.auto) * 1000) : null;
+      const effectiveMs =
+        action.kind === 'cashout' &&
+        typeof action.claimedAt === 'number' &&
+        Number.isFinite(action.claimedAt)
+          ? Math.max(view.started, Math.min(now, Math.max(now - MAX_CASHOUT_GRACE_MS, action.claimedAt)))
+          : now;
+      const elapsed = effectiveMs >= deadlineMs;
       let cashout: number | null = null;
-      if (view.auto && view.auto <= point! && seconds >= secondsForMultiplier(view.auto))
+      if (
+        view.auto !== null &&
+        autoMs !== null &&
+        view.auto <= point! &&
+        (effectiveMs >= autoMs || now >= deadlineMs)
+      ) {
         cashout = view.auto;
-      else if (!elapsed && action.kind === 'cashout')
-        cashout = Math.max(1.01, multiplierAtSeconds(seconds));
-      else if (!elapsed) return hold(previous);
+      } else if (!elapsed && action.kind === 'cashout' && point! > 1) {
+        const seconds = Math.max(0, (effectiveMs - view.started) / 1000);
+        cashout = Math.min(point!, Math.max(1.01, multiplierAtSeconds(seconds)));
+      } else if (!elapsed) {
+        return hold(previous);
+      }
       const r = evaluateCrashBet(wager, point!, cashout);
       return finish(game, wager, r.payout, r.houseEdge, {
         crashPoint: point,

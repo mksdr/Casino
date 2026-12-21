@@ -74,8 +74,8 @@ export function GroupVisit({ round, leave }: { round: GroupRound; leave: () => v
               setSending(false);
             }
           }}
-          onCashoutCrash={async (mult) => {
-            await cashoutGroupCrash(round.id, mult);
+          onCashoutCrash={async (mult, claimedAtMs) => {
+            return await cashoutGroupCrash(round.id, mult, claimedAtMs);
           }}
         />
       )}

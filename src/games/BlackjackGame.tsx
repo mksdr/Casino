@@ -52,6 +52,7 @@ export const BlackjackGame: React.FC = () => {
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
     null,
   );
+  const [busy, setBusy] = useState(false);
 
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
@@ -65,6 +66,8 @@ export const BlackjackGame: React.FC = () => {
   const canDouble = pending && activeHand?.cards.length === 2 && activeHand.wager <= balance;
   const canSplit = canDouble && hands.length === 1 && canSplitHand(activeHand.cards);
   const move = async (kind: 'blackjack' | 'hit' | 'stand' | 'double' | 'split') => {
+    if (busy) return;
+    setBusy(true);
     try {
       setBanner(null);
       soundEngine.play('card');
@@ -109,6 +112,8 @@ export const BlackjackGame: React.FC = () => {
       prevLostRef.current = netProfit < 0;
     } catch (err) {
       setBanner({ text: String(err), tone: 'loss' });
+    } finally {
+      setBusy(false);
     }
   };
   const dealerEval = evaluateBlackjackHand(dealerCards);
@@ -275,8 +280,9 @@ export const BlackjackGame: React.FC = () => {
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => move('hit')}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm press py-3 px-2 text-center text-paper shadow hover:brightness-110 ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm press py-3 px-2 text-center text-paper shadow hover:brightness-110 disabled:opacity-45 ${
                   beginnerHintsEnabled && hint?.action === 'hit'
                     ? 'ring-2 ring-jade ring-offset-2'
                     : ''
@@ -296,8 +302,9 @@ export const BlackjackGame: React.FC = () => {
 
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => move('stand')}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-ink/50 bg-vermilion/20 py-3 px-2 text-center text-ink hover:bg-vermilion/30 ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-ink/50 bg-vermilion/20 py-3 px-2 text-center text-ink hover:bg-vermilion/30 disabled:opacity-45 ${
                   beginnerHintsEnabled && hint?.action === 'stand'
                     ? 'ring-2 ring-jade ring-offset-2'
                     : ''
@@ -317,7 +324,7 @@ export const BlackjackGame: React.FC = () => {
 
               <button
                 type="button"
-                disabled={!canDouble}
+                disabled={busy || !canDouble}
                 onClick={() => move('double')}
                 className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-sky-400/40 bg-sky-500/20 py-3 px-2 text-center text-navy hover:bg-sky-500/30 disabled:opacity-35 ${
                   beginnerHintsEnabled && hint?.action === 'double'
@@ -336,7 +343,7 @@ export const BlackjackGame: React.FC = () => {
 
               <button
                 type="button"
-                disabled={!canSplit}
+                disabled={busy || !canSplit}
                 onClick={() => move('split')}
                 className={`relative flex flex-col items-center justify-center gap-0.5 rounded-sm border border-purple-400/40 bg-purple-500/20 py-3 px-2 text-center text-navy hover:bg-purple-500/30 disabled:opacity-35 ${
                   beginnerHintsEnabled && hint?.action === 'split'
@@ -375,7 +382,7 @@ export const BlackjackGame: React.FC = () => {
             </div>
             <button
               type="button"
-              disabled={effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
+              disabled={busy || effectiveWager <= 0 || !currentPlayer || currentPlayer.isBankrupt}
               onClick={() => move('blackjack')}
               className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >

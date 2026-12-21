@@ -103,6 +103,7 @@ export interface GroupSettlementItem {
 
 export interface CasinoBackend {
   readonly mode: 'local' | 'supabase';
+  getServerNow(): number;
   getSnapshot(): Promise<CasinoSnapshot>;
   subscribe(listener: (snapshot: CasinoSnapshot) => void): () => void;
 
@@ -116,6 +117,7 @@ export interface CasinoBackend {
     groupRoundId: string,
     playerId: string,
     multiplier: number,
+    claimedAtMs?: number,
   ): Promise<GroupBet | null>;
 
   verifyHostPin(pin: string): Promise<boolean>;
