@@ -124,6 +124,9 @@ function mapSnapshot(data: any): CasinoSnapshot {
 
 function formatSupabaseError(error: { message?: string } | null): Error {
   const msg = error?.message ?? '알 수 없는 서버 오류가 발생했습니다.';
+  if (msg === 'DUPLICATE_NICKNAME') {
+    return new Error('이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.');
+  }
   if (msg.includes('INVALID_HOST_PIN')) {
     return new Error('호스트 PIN이 올바르지 않습니다.');
   }

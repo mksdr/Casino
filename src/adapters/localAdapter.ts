@@ -160,9 +160,17 @@ export class LocalBroadcastAdapter implements CasinoBackend {
   }
 
   public async createOrResumePlayer(nickname: string, existingPlayerId?: string): Promise<Player> {
+    const locks = typeof window === 'undefined' ? undefined : window.navigator?.locks;
+    if (locks) {
+      return locks.request(STORAGE_KEY, () => this.joinPlayer(nickname, existingPlayerId));
+    }
+    return this.joinPlayer(nickname, existingPlayerId);
+  }
+
+  private joinPlayer(nickname: string, existingPlayerId?: string): Player {
     const state = readState();
     const now = new Date().toISOString();
-    const trimmed = nickname.trim().slice(0, 20);
+    const trimmed = nickname.trim().slice(0, 20).trimEnd();
     if (!trimmed) throw new Error('닉네임을 입력해 주세요.');
 
     if (existingPlayerId) {
@@ -174,6 +182,12 @@ export class LocalBroadcastAdapter implements CasinoBackend {
         this.writeState(state);
         return existing;
       }
+    }
+
+    if (
+      state.players.some((p) => p.sessionId === state.config.sessionId && p.nickname.trim() === trimmed)
+    ) {
+      throw new Error('이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.');
     }
 
     const player: Player = {

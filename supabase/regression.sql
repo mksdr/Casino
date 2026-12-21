@@ -18,6 +18,12 @@ begin
   update casino_config set initial_chips=10000,table_limit=2000;
   select * into p from join_player('test',k);
 
+  -- Duplicate nicknames are rejected after trimming within the current session.
+  begin
+    perform join_player(' test ', gen_random_uuid());
+    raise exception 'duplicate nickname accepted';
+  exception when others then if sqlerrm <> 'DUPLICATE_NICKNAME' then raise; end if; end;
+
   -- Security privilege checks
   if has_function_privilege('anon','apply_solo(uuid,uuid,bigint,jsonb,boolean)','execute')
      or has_function_privilege('authenticated','read_solo(uuid,uuid,bigint)','execute')
@@ -161,5 +167,11 @@ begin
   if coalesce((settle_due_crash(g)->>'settled')::boolean, false) is true
      or not exists(select from players pl where pl.id=p.id and pl.balance > p.balance)
     then raise exception 'crash payout'; end if;
+
+  -- A new session may reuse a nickname.
+  perform host_reset_session('1234');
+  if (join_player('test', gen_random_uuid())).session_id = p.session_id then
+    raise exception 'nickname reused in the original session';
+  end if;
 end $$;
 rollback;

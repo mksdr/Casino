@@ -29,6 +29,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('player entry', () => {
+  it('rejects an existing nickname in the same session across tabs', async () => {
+    const firstTab = new LocalBroadcastAdapter();
+    const secondTab = new LocalBroadcastAdapter();
+    const player = await firstTab.createOrResumePlayer('참가자');
+
+    await expect(secondTab.createOrResumePlayer(' 참가자 ')).rejects.toThrow(
+      '이미 사용 중인 닉네임입니다.',
+    );
+    await expect(secondTab.createOrResumePlayer('참가자', player.id)).resolves.toMatchObject({
+      id: player.id,
+    });
+    expect((await secondTab.getSnapshot()).players.map((p) => p.id)).toEqual([player.id]);
+
+    await firstTab.hostResetSession(pin);
+    const nextPlayer = await secondTab.createOrResumePlayer('참가자');
+    expect(nextPlayer.sessionId).not.toBe(player.sessionId);
+  });
+});
+
 describe('solo transitions', () => {
   it.each<Action>([
     { kind: 'roulette', bets: [{ amount: 100, kind: 'red' }], variant: 'european' },
