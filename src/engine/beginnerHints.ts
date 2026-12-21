@@ -1,11 +1,5 @@
-import {
-  baccaratCardValue,
-  type BaccaratHandOutcome,
-} from './baccarat';
-import {
-  blackjackCardValue,
-  evaluateBlackjackHand,
-} from './blackjack';
+import { type BaccaratHandOutcome, baccaratCardValue } from './baccarat';
+import { blackjackCardValue, evaluateBlackjackHand } from './blackjack';
 import { type Card, rankOrder } from './cards';
 import { getBetMultiplier, type RouletteBet } from './roulette';
 import { getSicBoBetMultiplier, type SicBoBet } from './sicbo';
@@ -55,7 +49,10 @@ export function getBlackjackHint(
     const v1 = blackjackCardValue(playerCards[1]);
     if (v0 === v1) {
       if (v0 === 11) {
-        return pick('split', 'A 두 장은 나누어 각 패에서 21(블랙잭급 점수)을 노리는 게 훨씬 유리해요.');
+        return pick(
+          'split',
+          'A 두 장은 나누어 각 패에서 21(블랙잭급 점수)을 노리는 게 훨씬 유리해요.',
+        );
       }
       if (v0 === 8) {
         return pick('split', '합계 16은 가장 불리한 점수라 8 두 장으로 나누어 승부하는 게 좋아요.');
@@ -76,7 +73,10 @@ export function getBlackjackHint(
         return pick('split', `딜러(${upLabel})가 매우 약한 자리라 4 두 장을 나눠 공략할 만해요.`);
       }
       if ((v0 === 2 || v0 === 3) && up >= 2 && up <= 7) {
-        return pick('split', `딜러(${upLabel}) 상대로 작은 페어는 나눠서 두 기회를 잡는 게 좋아요.`);
+        return pick(
+          'split',
+          `딜러(${upLabel}) 상대로 작은 페어는 나눠서 두 기회를 잡는 게 좋아요.`,
+        );
       }
     }
   }
@@ -173,10 +173,7 @@ export function getBlackjackHint(
   }
   if (ev.total === 9) {
     if (up >= 3 && up <= 6 && options.canDouble) {
-      return pick(
-        'double',
-        `딜러(${upLabel})가 약한 자리라 9점에서 더블다운하는 게 유리해요.`,
-      );
+      return pick('double', `딜러(${upLabel})가 약한 자리라 9점에서 더블다운하는 게 유리해요.`);
     }
     return pick('hit', '9점은 버스트 위험이 0%라 부담 없이 카드를 더 받을 수 있어요.');
   }
@@ -202,7 +199,11 @@ function isRoyalRank(order: number): boolean {
   return order >= 10 && order <= 14;
 }
 
-function findSuitDraw(hand: Card[], minCount: number, predicate?: (c: Card) => boolean): number[] | null {
+function findSuitDraw(
+  hand: Card[],
+  minCount: number,
+  predicate?: (c: Card) => boolean,
+): number[] | null {
   const bySuit = new Map<Card['suit'], number[]>();
   hand.forEach((c, idx) => {
     if (predicate && !predicate(c)) return;
@@ -219,7 +220,11 @@ function findSuitDraw(hand: Card[], minCount: number, predicate?: (c: Card) => b
   return best;
 }
 
-function isStraightWindow(sortedUniqueOrders: number[], targetLen: number, maxSpan: number): boolean {
+function isStraightWindow(
+  sortedUniqueOrders: number[],
+  targetLen: number,
+  maxSpan: number,
+): boolean {
   if (sortedUniqueOrders.length !== targetLen) return false;
   if (sortedUniqueOrders[targetLen - 1] - sortedUniqueOrders[0] <= maxSpan) return true;
   // Wheel check (A counts as 1)
@@ -307,7 +312,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
       return {
         held: maskFromIndices(fourRoyal),
         title: '로열 플러시 4장 유지 (1장만 교체)',
-        reason: '800배 대박인 로열 플러시까지 딱 1장 남았어요! 4장을 유지해 도전할 가치가 충분합니다.',
+        reason:
+          '800배 대박인 로열 플러시까지 딱 1장 남았어요! 4장을 유지해 도전할 가치가 충분합니다.',
       };
     }
     return {
@@ -323,7 +329,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(fourRoyal),
       title: '로열 플러시 4장 유지',
-      reason: '같은 무늬 10·J·Q·K·A 중 4장이 모였습니다. 남은 1장만 바꾸면 로열·플러시·하이페어를 모두 노려요.',
+      reason:
+        '같은 무늬 10·J·Q·K·A 중 4장이 모였습니다. 남은 1장만 바꾸면 로열·플러시·하이페어를 모두 노려요.',
     };
   }
 
@@ -342,7 +349,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(rankGroups[0][1]),
       title: '같은 숫자 3장(트리플) 유지',
-      reason: '이미 3배 당첨이 확정됐어요! 나머지 2장을 바꿔 포카드(25배)나 풀하우스(9배)를 노려보세요.',
+      reason:
+        '이미 3배 당첨이 확정됐어요! 나머지 2장을 바꿔 포카드(25배)나 풀하우스(9배)를 노려보세요.',
     };
   }
 
@@ -352,7 +360,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(fourSF),
       title: '스트레이트 플러시 4장 유지',
-      reason: '같은 무늬 연속 카드 4장! 1장만 바꿔 스트레이트 플러시(50배)·플러시·스트레이트를 동시에 노립니다.',
+      reason:
+        '같은 무늬 연속 카드 4장! 1장만 바꿔 스트레이트 플러시(50배)·플러시·스트레이트를 동시에 노립니다.',
     };
   }
 
@@ -371,7 +380,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(rankGroups[0][1]),
       title: 'J·Q·K·A 하이 페어 2장 유지',
-      reason: '최소 원금(1배)이 확보된 상태예요. 나머지 3장을 바꿔 투페어·트리플·포카드를 노립니다.',
+      reason:
+        '최소 원금(1배)이 확보된 상태예요. 나머지 3장을 바꿔 투페어·트리플·포카드를 노립니다.',
     };
   }
 
@@ -381,7 +391,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(threeRoyal),
       title: '로열 플러시 3장 유지',
-      reason: '같은 무늬의 높은 카드(10·J·Q·K·A) 3장을 남기면 로열·플러시·하이페어 가능성이 모두 열려요.',
+      reason:
+        '같은 무늬의 높은 카드(10·J·Q·K·A) 3장을 남기면 로열·플러시·하이페어 가능성이 모두 열려요.',
     };
   }
 
@@ -400,7 +411,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
     return {
       held: maskFromIndices(rankGroups[0][1]),
       title: '낮은 숫자 페어 2장 유지',
-      reason: '2~10 원페어 자체는 꽝이지만, 2장을 남기면 투페어(2배)·트리플(3배)로 발전할 확률이 높아요.',
+      reason:
+        '2~10 원페어 자체는 꽝이지만, 2장을 남기면 투페어(2배)·트리플(3배)로 발전할 확률이 높아요.',
     };
   }
 
@@ -453,7 +465,8 @@ export function getVideoPokerHint(hand: Card[]): VideoPokerHint | null {
   return {
     held: [false, false, false, false, false],
     title: '5장 모두 교체 추천 (아무것도 유지 안 함)',
-    reason: '페어·높은 카드·무늬 조합이 모두 없어 5장을 전부 새로 받는 편이 가장 기대 수익이 높아요.',
+    reason:
+      '페어·높은 카드·무늬 조합이 모두 없어 5장을 전부 새로 받는 편이 가장 기대 수익이 높아요.',
   };
 }
 

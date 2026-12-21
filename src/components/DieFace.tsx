@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 
 const PIP_POSITIONS: Record<number, Array<[number, number]>> = {
   1: [[50, 50]],
@@ -48,6 +48,8 @@ export const DieFace: React.FC<{ value: number; rolling?: boolean; size?: number
       width={size}
       height={size}
       viewBox="0 0 100 100"
+      role="img"
+      aria-label={`주사위 ${safeVal}`}
       className={` ${rolling ? 'animate-dice-shake' : ''}`}
     >
       <rect x="1" y="1" width="98" height="98" rx="14" fill="none" stroke="currentColor" />
@@ -61,9 +63,9 @@ export const DieFace: React.FC<{ value: number; rolling?: boolean; size?: number
         stroke="#24221f"
         strokeWidth="3"
       />
-      {pips.map(([cx, cy], idx) => (
+      {pips.map(([cx, cy]) => (
         <circle
-          key={idx}
+          key={`${cx}-${cy}`}
           cx={cx}
           cy={cy}
           r={safeVal === 1 ? 13 : 9}

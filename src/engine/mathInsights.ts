@@ -1,4 +1,4 @@
-import { GameType, RouletteVariant } from '../adapters/types';
+import type { GameType, RouletteVariant } from '../adapters/types';
 
 export interface MathCardContent {
   gameType: GameType;
@@ -212,7 +212,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '고배당의 함정',
         title: '타이(8:1) 베팅 선택',
-        message: '타이는 배당이 8:1로 크지만 실제 확률은 9.52%뿐이라 하우스 엣지가 14.36%에 달합니다.',
+        message:
+          '타이는 배당이 8:1로 크지만 실제 확률은 9.52%뿐이라 하우스 엣지가 14.36%에 달합니다.',
       };
     }
     const streak = Number(ctx.meta?.roadmapStreak ?? 0);
@@ -234,7 +235,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '즉시 크래시 (3%)',
         title: '1.00x 즉시 폭발!',
-        message: '약 3% 확률의 1.00x 즉시 크래시가 바로 크래시 게임의 하우스 엣지(3.00%)를 만듭니다.',
+        message:
+          '약 3% 확률의 1.00x 즉시 크래시가 바로 크래시 게임의 하우스 엣지(3.00%)를 만듭니다.',
       };
     }
     const target = Number(ctx.meta?.cashedOutAt ?? 0);
@@ -243,7 +245,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '분산 vs 기댓값',
         title: `${target.toFixed(2)}x 고배율 캐시아웃!`,
-        message: '고배율 성공은 짜릿하지만, P(M≥m)=0.97/m 구조상 목표 배율과 무관하게 기댓값은 -3%입니다.',
+        message:
+          '고배율 성공은 짜릿하지만, P(M≥m)=0.97/m 구조상 목표 배율과 무관하게 기댓값은 -3%입니다.',
       };
     }
   }
@@ -255,7 +258,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '희귀 사건 배당 격차',
         title: '트리플 고배당 베팅',
-        message: '특정 트리플 확률은 1/216(0.46%)인데 배당은 150:1이라 하우스 엣지가 약 30%로 매우 높습니다.',
+        message:
+          '특정 트리플 확률은 1/216(0.46%)인데 배당은 150:1이라 하우스 엣지가 약 30%로 매우 높습니다.',
       };
     }
     if (ctx.meta?.tripleKilledBigSmall) {
@@ -263,7 +267,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '하우스 엣지 2.78%',
         title: '트리플 출현으로 대/소 몰수!',
-        message: '216가지 중 6가지 트리플에서 대/소 베팅이 몰수되면서 2.78%의 하우스 엣지가 발생합니다.',
+        message:
+          '216가지 중 6가지 트리플에서 대/소 베팅이 몰수되면서 2.78%의 하우스 엣지가 발생합니다.',
       };
     }
   }
@@ -295,7 +300,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '선공 버스트의 불리함',
         title: '플레이어 선공 패배',
-        message: '딜러도 버스트할 패였지만 플레이어가 먼저 21을 넘겨 패배—이것이 블랙잭 하우스 엣지의 핵심입니다.',
+        message:
+          '딜러도 버스트할 패였지만 플레이어가 먼저 21을 넘겨 패배—이것이 블랙잭 하우스 엣지의 핵심입니다.',
       };
     }
     if (ctx.meta?.blackjackNatural) {
@@ -303,7 +309,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '내추럴 블랙잭 3:2',
         title: '블랙잭 3:2 보너스!',
-        message: '첫 2장 21의 3:2(1.5배) 보너스 덕분에 블랙잭은 다른 카지노 게임보다 하우스 엣지가 낮습니다.',
+        message:
+          '첫 2장 21의 3:2(1.5배) 보너스 덕분에 블랙잭은 다른 카지노 게임보다 하우스 엣지가 낮습니다.',
       };
     }
   }
@@ -315,7 +322,8 @@ export function detectMathToast(ctx: ToastContext): MathToast | null {
         id,
         tag: '아웃츠(Outs) 확률',
         title: '4장 플러시 드로우 도전',
-        message: '남은 47장 중 같은 무늬 9장(19.15%)을 노리는 선택은 원페어가 없을 때 기댓값이 높습니다.',
+        message:
+          '남은 47장 중 같은 무늬 9장(19.15%)을 노리는 선택은 원페어가 없을 때 기댓값이 높습니다.',
       };
     }
   }

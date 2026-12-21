@@ -1,7 +1,7 @@
-import { defineConfig } from 'vitest/config';
-import { loadEnv } from 'vite';
-import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 function assertPublicSupabaseKey(key: string, source: string): void {
   if (key.startsWith('sb_secret_')) {
@@ -40,12 +40,11 @@ export default defineConfig(({ mode }) => {
     const directUrl = env.VITE_SUPABASE_URL?.trim() ?? '';
     const directAnonKey = env.VITE_SUPABASE_ANON_KEY?.trim() ?? '';
     const fallbackUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
-    const fallbackKey = (
+    const fallbackKey =
       env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ||
       env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
       env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-      ''
-    );
+      '';
 
     if (!directAnonKey && fallbackKey) {
       assertPublicSupabaseKey(fallbackKey, 'Supabase fallback key');

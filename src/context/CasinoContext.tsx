@@ -1,16 +1,16 @@
-import type { Action, Settlement } from '../engine/solo';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  CasinoBackend,
-  CasinoSnapshot,
-  GameType,
+  type CasinoBackend,
+  type CasinoSnapshot,
+  type GameType,
   getCasinoBackend,
-  Player,
-  PlaceGroupBetInput,
-  RouletteVariant,
+  type PlaceGroupBetInput,
+  type Player,
+  type RouletteVariant,
 } from '../adapters';
 import { soundEngine } from '../audio/soundEngine';
-import { MathToast } from '../engine/mathInsights';
+import type { MathToast } from '../engine/mathInsights';
+import type { Action, Settlement } from '../engine/solo';
 
 const SESSION_PLAYER_KEY = 'grand_felt_tab_player_id';
 const LOCAL_PLAYER_KEY = 'grand_felt_last_player_id';
@@ -122,12 +122,14 @@ export const CasinoProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [snapshot, playerId]);
 
   // Reset per-visitor rule summaries (auto-open) and beginner hints (ON) when switching visitors.
-  useEffect(() => {
+  const [prevPlayerId, setPrevPlayerId] = useState(playerId);
+  if (prevPlayerId !== playerId) {
+    setPrevPlayerId(playerId);
     setCollapsedGuides({});
     setBeginnerHintsEnabled(true);
     setGuideModalTarget(null);
     setGuideModalRouletteVariant(null);
-  }, [playerId]);
+  }
 
   const wasBankrupt = React.useRef(false);
   useEffect(() => {

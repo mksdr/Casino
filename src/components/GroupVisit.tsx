@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { GroupRound } from '../adapters/types';
 import { useCasino } from '../context/CasinoContext';
 import { GAME_META } from '../engine/mathInsights';
 import { GroupRoundPanel } from './GroupRoundPanel';
 import { describeResult, groupReceipt } from './roundAccess';
-import type { GroupRound } from '../adapters/types';
 
 export function GroupVisit({ round, leave }: { round: GroupRound; leave: () => void }) {
   const { snapshot, currentPlayer, placeGroupBet, cashoutGroupCrash } = useCasino();
@@ -80,7 +80,7 @@ export function GroupVisit({ round, leave }: { round: GroupRound; leave: () => v
         />
       )}
       {(done || (!committed && !sending)) && (
-        <button className="press" onClick={leave}>
+        <button type="button" className="press" onClick={leave}>
           개인 게임으로 돌아가기
         </button>
       )}

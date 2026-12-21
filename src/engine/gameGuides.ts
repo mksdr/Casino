@@ -249,7 +249,8 @@ export function getGameGuide(
         englishName: 'BACCARAT',
         difficulty: '입문 추천',
         difficultyReason: '카드 뽑기는 전부 자동! 이길 쪽만 고르면 돼요',
-        oneLineGoal: '플레이어 패와 뱅커 패 중 카드 합의 일의 자리가 9에 더 가까운 쪽을 맞히는 게임',
+        oneLineGoal:
+          '플레이어 패와 뱅커 패 중 카드 합의 일의 자리가 9에 더 가까운 쪽을 맞히는 게임',
         displayCaption:
           '플레이어 vs 뱅커 중 카드 합계의 일의 자리가 9에 더 가까운 쪽을 맞히세요 (10·J·Q·K는 0점!)',
         steps: [
@@ -343,7 +344,8 @@ export function getGameGuide(
         englishName: 'SIC BO',
         difficulty: '간단함',
         difficultyReason: '주사위 3개의 합을 맞히는 직관적인 게임이에요',
-        oneLineGoal: '주사위 3개를 굴려 나올 눈의 합계(대·소·숫자)나 같은 눈 3개(트리플)를 맞히는 게임',
+        oneLineGoal:
+          '주사위 3개를 굴려 나올 눈의 합계(대·소·숫자)나 같은 눈 3개(트리플)를 맞히는 게임',
         displayCaption:
           '주사위 3개의 합(소 4~10 / 대 11~17 / 홀·짝)이나 트리플을 맞히세요 · 단, 같은 눈 3개(트리플)면 대·소·홀·짝 패배!',
         steps: [
@@ -397,7 +399,8 @@ export function getGameGuide(
         difficulty: '카드 전략',
         difficultyReason: '카드 받기·멈추기를 직접 결정하는 대표 카드 게임',
         oneLineGoal: '카드 합을 21을 넘기지 않으면서 딜러보다 21에 더 가깝게 만드는 게임',
-        displayCaption: '카드 합이 21을 넘지 않게 딜러와 겨루는 게임 (J·Q·K는 10점, A는 1 또는 11점)',
+        displayCaption:
+          '카드 합이 21을 넘지 않게 딜러와 겨루는 게임 (J·Q·K는 10점, A는 1 또는 11점)',
         steps: [
           '칩을 걸고 카드를 2장 받습니다. 딜러는 1장을 공개하고 1장은 숨겨 둡니다.',
           '내 점수를 보고 "카드 1장 더(히트)" 또는 "여기서 멈추기(스탠드)"를 선택합니다.',

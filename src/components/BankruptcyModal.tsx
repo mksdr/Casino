@@ -1,6 +1,6 @@
-import React from 'react';
 import { AlertTriangle, Award, RefreshCw, TrendingDown } from 'lucide-react';
-import { Player } from '../adapters/types';
+import type React from 'react';
+import type { Player } from '../adapters/types';
 
 interface BankruptcyModalProps {
   player: Player;
@@ -66,11 +66,8 @@ export const BankruptcyModal: React.FC<BankruptcyModalProps> = ({ player, onSwit
           </div>
           <p>
             지금까지 평균 하우스 엣지{' '}
-            <strong className="font-mono text-ink">{avgHouseEdge.toFixed(2)}%</strong>의 게임에
-            총{' '}
-            <strong className="font-mono text-ink">
-              {player.totalWagered.toLocaleString()}칩
-            </strong>
+            <strong className="font-mono text-ink">{avgHouseEdge.toFixed(2)}%</strong>의 게임에 총{' '}
+            <strong className="font-mono text-ink">{player.totalWagered.toLocaleString()}칩</strong>
             을 베팅했고, 이론적 기대 손실은{' '}
             <strong className="font-mono text-vermilion">
               {Math.round(totalExpectedLoss).toLocaleString()}칩

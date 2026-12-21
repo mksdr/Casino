@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
 import { Dices, Trash2 } from 'lucide-react';
+import type React from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { DieFace } from '../components/DieFace';
@@ -12,9 +13,9 @@ import {
   formatSicBoBetLabel,
   rollSicBo,
   SICBO_SUM_MULTIPLIERS,
-  SicBoBet,
-  SicBoBetKind,
-  SicBoOutcome,
+  type SicBoBet,
+  type SicBoBetKind,
+  type SicBoOutcome,
 } from '../engine/sicbo';
 
 const MAIN_BETS: Array<{ kind: SicBoBetKind; label: string; desc: string; odds: string }> = [
@@ -29,6 +30,8 @@ const MAIN_BETS: Array<{ kind: SicBoBetKind; label: string; desc: string; odds: 
     odds: '31배 (30:1)',
   },
 ];
+
+const DICE_SLOTS = ['die-1', 'die-2', 'die-3'] as const;
 
 export const SicBoGame: React.FC = () => {
   const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
@@ -161,8 +164,8 @@ export const SicBoGame: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
-          {outcome.dice.map((d, i) => (
-            <DieFace key={i} value={d} rolling={rolling} size={74} />
+          {DICE_SLOTS.map((slot, i) => (
+            <DieFace key={slot} value={outcome.dice[i]} rolling={rolling} size={74} />
           ))}
         </div>
 
@@ -291,9 +294,9 @@ export const SicBoGame: React.FC = () => {
               {bets.length === 0 ? (
                 <span className="text-ink">베팅 칸을 눌러 칩을 올려놓으세요.</span>
               ) : (
-                bets.map((b, i) => (
+                bets.map((b) => (
                   <span
-                    key={i}
+                    key={`${b.kind}-${b.value ?? 'all'}`}
                     className="rounded-full border border-ink/30 bg-paper px-2.5 py-0.5 font-mono text-[11px] text-ink"
                   >
                     {formatSicBoBetLabel(b)}: {b.amount.toLocaleString()}

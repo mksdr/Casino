@@ -1,25 +1,25 @@
-import { advance, MAX_CASHOUT_GRACE_MS, type Action, type Pending } from '../engine/solo';
 import {
-  generateCrashPoint,
-  secondsForMultiplier,
   evaluateCrashBet,
+  generateCrashPoint,
   multiplierAtSeconds,
+  secondsForMultiplier,
 } from '../engine/crash';
 import { generateId } from '../engine/rng';
+import { type Action, advance, MAX_CASHOUT_GRACE_MS, type Pending } from '../engine/solo';
 import {
-  CasinoBackend,
-  CasinoConfig,
-  CasinoSnapshot,
+  type CasinoBackend,
+  type CasinoConfig,
+  type CasinoSnapshot,
   DEFAULT_INITIAL_CHIPS,
   DEFAULT_LOCAL_HOST_PIN,
   DEFAULT_TABLE_LIMIT,
-  GameRoundRecord,
-  GroupBet,
-  GroupGameType,
-  GroupRound,
-  GroupSettlementItem,
-  PlaceGroupBetInput,
-  Player,
+  type GameRoundRecord,
+  type GroupBet,
+  type GroupGameType,
+  type GroupRound,
+  type GroupSettlementItem,
+  type PlaceGroupBetInput,
+  type Player,
 } from './types';
 
 const STORAGE_KEY = 'grand_felt_local_state_v1';
@@ -134,7 +134,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
 
   private emit(): void {
     const snap = toSnapshot(readState());
-    this.listeners.forEach((fn) => fn(snap));
+    for (const fn of this.listeners) fn(snap);
   }
 
   private assertPin(pin: string): void {
@@ -350,7 +350,10 @@ export class LocalBroadcastAdapter implements CasinoBackend {
 
     const effectiveMs =
       typeof claimedAtMs === 'number' && Number.isFinite(claimedAtMs)
-        ? Math.max(startedAtMs, Math.min(nowMs, Math.max(nowMs - MAX_CASHOUT_GRACE_MS, claimedAtMs)))
+        ? Math.max(
+            startedAtMs,
+            Math.min(nowMs, Math.max(nowMs - MAX_CASHOUT_GRACE_MS, claimedAtMs)),
+          )
         : nowMs;
     if (effectiveMs >= state.crash.deadline) return null;
 

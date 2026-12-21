@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { soundEngine } from '../audio/soundEngine';
 
 interface ChipSelectorProps {
@@ -60,9 +60,7 @@ export const ChipSelector: React.FC<ChipSelectorProps> = ({
               disabled={disabled || tooHigh}
               onClick={() => handleSelect(chip.amount)}
               className={`casino-chip flex h-11 w-11 items-center justify-center font-mono text-xs font-bold text-paper ${
-                active
-                  ? 'scale-105'
-                  : 'opacity-90 hover:opacity-100'
+                active ? 'scale-105' : 'opacity-90 hover:opacity-100'
               } disabled:cursor-not-allowed disabled:opacity-30`}
               title={`${chip.amount.toLocaleString()}칩 선택`}
             >

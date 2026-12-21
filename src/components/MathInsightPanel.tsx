@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp, Percent } from 'lucide-react';
-import { GameType, RouletteVariant } from '../adapters/types';
+import type React from 'react';
+import { useState } from 'react';
+import type { GameType, RouletteVariant } from '../adapters/types';
 import { getGameMathCard } from '../engine/mathInsights';
 
 interface MathInsightPanelProps {
@@ -19,7 +20,9 @@ export const MathInsightPanel: React.FC<MathInsightPanelProps> = ({
     <div className="print-panel rounded-sm overflow-hidden">
       <button
         type="button"
-        aria-expanded={open} aria-label="수학 원리" onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="수학 원리"
+        onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-paper/50"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -46,8 +49,8 @@ export const MathInsightPanel: React.FC<MathInsightPanelProps> = ({
             {card.formula}
           </div>
           <ul className="space-y-1.5 text-ink">
-            {card.keyPoints.map((pt, idx) => (
-              <li key={idx} className="flex gap-2">
+            {card.keyPoints.map((pt) => (
+              <li key={pt} className="flex gap-2">
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
                 <span>{pt}</span>
               </li>

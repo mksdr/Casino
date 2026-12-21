@@ -1,29 +1,29 @@
-import type { GameType, RouletteVariant } from './types.ts';
-import type { Card } from './cards.ts';
-import { dealBaccaratHand, evaluateBaccaratBet, type BaccaratBetTarget } from './baccarat.ts';
-import { spinRoulette, evaluateRouletteBets, getWheelOrder, type RouletteBet } from './roulette.ts';
-import { rollSicBo, evaluateSicBoBets, type SicBoBet } from './sicbo.ts';
-import { spinSlots } from './slots.ts';
+import { type BaccaratBetTarget, dealBaccaratHand, evaluateBaccaratBet } from './baccarat.ts';
 import {
-  createBlackjackShoe,
+  BLACKJACK_HOUSE_EDGE,
   canSplitHand,
+  createBlackjackShoe,
   evaluateBlackjackHand,
   playDealerHand,
   settleBlackjackHand,
-  BLACKJACK_HOUSE_EDGE,
 } from './blackjack.ts';
+import type { Card } from './cards.ts';
+import {
+  evaluateCrashBet,
+  generateCrashPoint,
+  multiplierAtSeconds,
+  secondsForMultiplier,
+} from './crash.ts';
+import { evaluateRouletteBets, getWheelOrder, type RouletteBet, spinRoulette } from './roulette.ts';
+import { evaluateSicBoBets, rollSicBo, type SicBoBet } from './sicbo.ts';
+import { spinSlots } from './slots.ts';
+import type { GameType, RouletteVariant } from './types.ts';
 import {
   dealVideoPoker,
   drawVideoPoker,
   evaluateVideoPokerHand,
   VIDEO_POKER_HOUSE_EDGE,
 } from './videoPoker.ts';
-import {
-  generateCrashPoint,
-  multiplierAtSeconds,
-  evaluateCrashBet,
-  secondsForMultiplier,
-} from './crash.ts';
 
 export const MAX_CASHOUT_GRACE_MS = 350;
 
@@ -152,12 +152,17 @@ export function advance(
       check(action.kind === 'tick' || action.kind === 'cashout');
       const deadlineMs = view.started + Math.round(secondsForMultiplier(point!) * 1000);
       const autoMs =
-        view.auto !== null ? view.started + Math.round(secondsForMultiplier(view.auto) * 1000) : null;
+        view.auto !== null
+          ? view.started + Math.round(secondsForMultiplier(view.auto) * 1000)
+          : null;
       const effectiveMs =
         action.kind === 'cashout' &&
         typeof action.claimedAt === 'number' &&
         Number.isFinite(action.claimedAt)
-          ? Math.max(view.started, Math.min(now, Math.max(now - MAX_CASHOUT_GRACE_MS, action.claimedAt)))
+          ? Math.max(
+              view.started,
+              Math.min(now, Math.max(now - MAX_CASHOUT_GRACE_MS, action.claimedAt)),
+            )
           : now;
       const elapsed = effectiveMs >= deadlineMs;
       let cashout: number | null = null;

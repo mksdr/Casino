@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { CasinoProvider } from './context/CasinoContext';
 import { DisplayPage } from './pages/DisplayPage';

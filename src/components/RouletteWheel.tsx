@@ -1,6 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { RouletteVariant } from '../adapters/types';
-import { getPocketColor, getWheelOrder, RoulettePocket } from '../engine/roulette';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { RouletteVariant } from '../adapters/types';
+import { getPocketColor, getWheelOrder, type RoulettePocket } from '../engine/roulette';
+
+const SPOKE_ANGLES = Array.from({ length: 36 }, (_, i) => i * 10);
 
 interface RouletteWheelProps {
   variant: RouletteVariant;
@@ -69,7 +72,12 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
         <div className="h-0 w-0 border-l-[10px] border-r-[10px] border-t-[18px] border-l-transparent border-r-transparent border-t-ink " />
       </div>
 
-      <svg viewBox="0 0 256 256" className="h-full w-full">
+      <svg
+        viewBox="0 0 256 256"
+        className="h-full w-full"
+        role="img"
+        aria-label={targetPocket ? `룰렛 휠 (결과 ${targetPocket})` : '룰렛 휠'}
+      >
         <circle cx={cx} cy={cy} r="126" fill="var(--paper)" stroke="var(--ink)" strokeWidth="2" />
         <circle
           cx={cx}
@@ -99,7 +107,7 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
             const ty = cy + textR * Math.sin((midAngle * Math.PI) / 180);
 
             return (
-              <g key={`${pocket}-${idx}`}>
+              <g key={pocket}>
                 <path d={describeArc(idx)} fill={fill} stroke="var(--paper)" strokeWidth="0.7" />
                 <text
                   x={tx}
@@ -119,14 +127,14 @@ export const RouletteWheel: React.FC<RouletteWheelProps> = ({
           })}
 
           <circle cx={cx} cy={cy} r={rInner} fill="var(--paper)" stroke="var(--ink)" />
-          {Array.from({ length: 36 }, (_, i) => (
+          {SPOKE_ANGLES.map((angle) => (
             <path
-              key={i}
+              key={angle}
               d="M128 55 L140 86 L128 96 L116 86 Z"
               fill="none"
               stroke="var(--red)"
               strokeWidth=".65"
-              transform={`rotate(${i * 10} 128 128)`}
+              transform={`rotate(${angle} 128 128)`}
             />
           ))}
         </g>

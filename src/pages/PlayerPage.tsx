@@ -1,6 +1,3 @@
-import { ThemeSelect } from '../components/ThemeSelect';
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BarChart3,
@@ -14,15 +11,18 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { GameType } from '../adapters/types';
+import type React from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { GameType, GroupRound } from '../adapters/types';
 import { BankruptcyModal } from '../components/BankruptcyModal';
 import { GameGuideModal } from '../components/GameGuideModal';
 import { GroupVisit } from '../components/GroupVisit';
-import { canJoin } from '../components/roundAccess';
-import type { GroupRound } from '../adapters/types';
 import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
 import { LegalBanner } from '../components/LegalBanner';
 import { MathToastStack } from '../components/MathToastStack';
+import { canJoin } from '../components/roundAccess';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { useCasino } from '../context/CasinoContext';
 import { GAME_META } from '../engine/mathInsights';
 import { BaccaratGame } from '../games/BaccaratGame';
@@ -67,10 +67,13 @@ export const PlayerPage: React.FC = () => {
   const [showStatsModal, setShowStatsModal] = useState(false);
 
   const [visit, setVisit] = useState<GroupRound | null>(null);
-  useEffect(() => {
+  const currentPlayerId = currentPlayer?.id ?? null;
+  const [prevPlayerId, setPrevPlayerId] = useState<string | null>(currentPlayerId);
+  if (prevPlayerId !== currentPlayerId) {
+    setPrevPlayerId(currentPlayerId);
     setVisit(null);
     setShowStatsModal(false);
-  }, [currentPlayer?.id]);
+  }
   const pendingGame = currentPlayer?.solo?.game;
   useEffect(() => {
     if (pendingGame) setSelectedGame(pendingGame);
@@ -149,12 +152,13 @@ export const PlayerPage: React.FC = () => {
                   id="visitor"
                   maxLength={20}
                   value={nicknameInput}
+                  // biome-ignore lint/a11y/noAutofocus: 부스 참가자 전용 입장 게이트 입력창
                   autoFocus
                   onChange={(e) => setNicknameInput(e.target.value)}
                   placeholder="닉네임을 입력하세요"
                 />
                 {joinError && <p role="alert">{joinError}</p>}
-                <button className="press" disabled={joining}>
+                <button type="submit" className="press" disabled={joining}>
                   {joining ? '입장 중…' : '입장하기'} <ArrowRight />
                 </button>
               </div>
@@ -217,6 +221,7 @@ export const PlayerPage: React.FC = () => {
             <div className="invitation">
               <strong>단체전 · {GAME_META[activeGroup.gameType].name}</strong>
               <button
+                type="button"
                 disabled={!available}
                 onClick={() => {
                   if (!available) return;
@@ -388,11 +393,7 @@ export const PlayerPage: React.FC = () => {
         }
       />
       {!visit && !soloBusy && (
-        <BankruptcyModal
-          player={currentPlayer}
-
-          onSwitchVisitor={switchNewVisitor}
-        />
+        <BankruptcyModal player={currentPlayer} onSwitchVisitor={switchNewVisitor} />
       )}
     </div>
   );

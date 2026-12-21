@@ -1,9 +1,10 @@
-import { ReelArt } from '../components/ReelArt';
-import React, { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
+import { ReelArt } from '../components/ReelArt';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import { detectMathToast } from '../engine/mathInsights';
 import {
@@ -11,9 +12,11 @@ import {
   getSymbolDef,
   SLOT_SYMBOLS,
   SLOT_TOTAL_WEIGHT,
-  SlotSymbolId,
-  spinSlots,
+  type SlotSymbolId,
+  type spinSlots,
 } from '../engine/slots';
+
+const REEL_SLOTS = ['left', 'center', 'right'] as const;
 
 export const SlotsGame: React.FC = () => {
   const { snapshot, currentPlayer, playSolo, pushToast } = useCasino();
@@ -150,16 +153,14 @@ export const SlotsGame: React.FC = () => {
           {/* 3 Reels Display */}
           <div className="reels w-full max-w-md p-4">
             <div className="grid grid-cols-3 gap-3">
-              {reels.map((symId, idx) => {
-                const def = getSymbolDef(symId);
+              {REEL_SLOTS.map((slot, idx) => {
+                const def = getSymbolDef(reels[idx]);
                 const spinning = spinningReels[idx];
                 return (
                   <div
-                    key={idx}
+                    key={slot}
                     className={`flex h-28 sm:h-32 flex-col items-center justify-center rounded-sm border-2 bg-paper  transition ${
-                      spinning
-                        ? 'border-ink blur-[1px] scale-95'
-                        : 'border-ink/60 scale-100'
+                      spinning ? 'border-ink blur-[1px] scale-95' : 'border-ink/60 scale-100'
                     }`}
                   >
                     <span

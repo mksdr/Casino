@@ -1,8 +1,8 @@
-import type { Action, Settlement } from '../engine/solo';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { generateId } from '../engine/rng';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { Action, Settlement } from '../engine/solo';
 import { ClockSync } from './clockSync';
-import {
+import type {
   CasinoBackend,
   CasinoConfig,
   CasinoSnapshot,
@@ -181,7 +181,7 @@ export class SupabaseAdapter implements CasinoBackend {
     if (!this.cachedSnapshot) return;
     const snap: CasinoSnapshot = { ...this.cachedSnapshot };
     this.cachedSnapshot = snap;
-    this.listeners.forEach((fn) => fn(snap));
+    for (const fn of this.listeners) fn(snap);
   }
 
   private scheduleFullRefresh(delayMs = 90): void {
@@ -383,7 +383,7 @@ export class SupabaseAdapter implements CasinoBackend {
     const id = ++this.refreshId;
     const snap = await this.getSnapshot();
     if (id !== this.refreshId) return;
-    this.listeners.forEach((fn) => fn(snap));
+    for (const fn of this.listeners) fn(snap);
   }
 
   public async getSnapshot(): Promise<CasinoSnapshot> {
@@ -470,29 +470,27 @@ export class SupabaseAdapter implements CasinoBackend {
 
     // 크래시는 Edge Function을 거치지 않고 Postgres 단일 RPC로 직결 (1왕복)
     if (action.kind === 'crash' || action.kind === 'cashout' || action.kind === 'tick') {
-      let rpcCall;
-      if (action.kind === 'crash') {
-        rpcCall = this.client.rpc('solo_crash_start', {
-          p_id: player.id,
-          p_key: playerKey,
-          p_version: player.version,
-          p_wager: action.wager,
-          p_auto: action.auto,
-        });
-      } else if (action.kind === 'cashout') {
-        rpcCall = this.client.rpc('solo_crash_cashout', {
-          p_id: player.id,
-          p_key: playerKey,
-          p_version: player.version,
-          p_claimed_at_ms: action.claimedAt != null ? Math.round(action.claimedAt) : null,
-        });
-      } else {
-        rpcCall = this.client.rpc('solo_crash_tick', {
-          p_id: player.id,
-          p_key: playerKey,
-          p_version: player.version,
-        });
-      }
+      const rpcCall =
+        action.kind === 'crash'
+          ? this.client.rpc('solo_crash_start', {
+              p_id: player.id,
+              p_key: playerKey,
+              p_version: player.version,
+              p_wager: action.wager,
+              p_auto: action.auto,
+            })
+          : action.kind === 'cashout'
+            ? this.client.rpc('solo_crash_cashout', {
+                p_id: player.id,
+                p_key: playerKey,
+                p_version: player.version,
+                p_claimed_at_ms: action.claimedAt != null ? Math.round(action.claimedAt) : null,
+              })
+            : this.client.rpc('solo_crash_tick', {
+                p_id: player.id,
+                p_key: playerKey,
+                p_version: player.version,
+              });
 
       const { data, error } = await rpcCall;
       if (error || !data) {
