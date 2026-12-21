@@ -185,7 +185,9 @@ export class LocalBroadcastAdapter implements CasinoBackend {
     }
 
     if (
-      state.players.some((p) => p.sessionId === state.config.sessionId && p.nickname.trim() === trimmed)
+      state.players.some(
+        (p) => p.sessionId === state.config.sessionId && p.nickname.trim() === trimmed,
+      )
     ) {
       throw new Error('이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.');
     }
