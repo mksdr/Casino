@@ -1,0 +1,108 @@
+.theme-select {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.theme-select svg {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+.theme-select select,
+.host .theme-select select {
+  border: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  padding: 6px 4px 6px 27px;
+  background: transparent;
+}
+.theme-select option {
+  background: var(--paper);
+  color: var(--ink);
+}
+.theme-select:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.gate nav {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .gate nav {
+    justify-content: space-between;
+  }
+  .gate nav .theme-select {
+    order: 3;
+  }
+  .player header > div > div:last-child {
+    gap: 5px;
+  }
+}
+body::after {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  opacity: 0.05;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 170 170' width='170' height='170' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.77' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23p)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");
+}
+button:enabled,
+a {
+  cursor: pointer;
+}
+button:enabled:hover,
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+}
+button,
+input {
+  touch-action: manipulation;
+}
+.press {
+  background: var(--red);
+  color: var(--paper);
+  padding: 10px 18px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  border-radius: 2px;
+}
+.press:hover:enabled {
+  background: var(--ink);
+  text-decoration: none;
+}
+.print-panel,
+.playfield {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.masthead,
+.game h2,
+.visit h2 {
+  font: 900 1.45rem / 1 var(--font-display);
+  letter-spacing: -0.035em;
+}
+header {
+  border-bottom: 3px double var(--ink);
+  background: var(--paper);
+}
+header .lucide-spade {
+  fill: var(--red);
+  stroke: var(--red);
+}

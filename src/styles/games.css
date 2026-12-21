@@ -1,0 +1,198 @@
+.game {
+  display: grid;
+  gap: 8px;
+  align-items: start;
+}
+.game-info-header {
+  grid-column: 1 / -1;
+}
+.mini-card {
+  background: #fffbef;
+}
+.game > .print-panel:first-child {
+  grid-column: 1 / -1;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+}
+.game > .print-panel:first-child button {
+  padding: 3px 0;
+}
+.game > .print-panel:first-child button span {
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.game .playfield,
+.game .print-panel:not(:first-child) {
+  padding: 16px;
+  min-width: 0;
+}
+.game > *,
+.game .playfield > *,
+.game .print-panel > * {
+  min-width: 0;
+}
+.game .playfield {
+  background: transparent;
+  border: 4px double var(--ink);
+}
+.game h2,
+.visit h2 {
+  color: var(--red);
+  font-size: clamp(20px, 2vw, 30px);
+}
+.game .press {
+  min-height: 40px;
+}
+.game button:not(:disabled):not(.press):hover {
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+}
+.visit {
+  max-width: 1000px;
+  margin-inline: auto;
+  text-align: center;
+}
+.visit h2 {
+  margin: 12px 0;
+}
+.visit > .press {
+  margin: 12px;
+}
+.result {
+  padding: 36px 12px;
+  border-block: 4px double var(--ink);
+  font-size: 18px;
+}
+.result h3 {
+  color: var(--red);
+  font-size: 36px;
+  font-weight: 900;
+}
+.result p {
+  margin-top: 12px;
+}
+.casino-chip {
+  border: 3px dashed var(--paper);
+  border-radius: 50%;
+  outline: 1px solid var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  opacity: 1;
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    inset 0 0 0 3px var(--paper);
+}
+.casino-chip:nth-child(1) {
+  background: var(--red);
+}
+.casino-chip:nth-child(2) {
+  background: #26634e;
+}
+.casino-chip:nth-child(3) {
+  background: #31546b;
+}
+.casino-chip:nth-child(4) {
+  background: #895423;
+}
+.casino-chip:nth-child(5) {
+  background: var(--ink);
+}
+.casino-chip:disabled {
+  opacity: 0.48;
+}
+.casino-chip:hover:enabled,
+.casino-chip[aria-pressed='true'] {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+.card-face,
+.card-back {
+  flex-shrink: 0;
+  border: 1px solid var(--ink);
+  background: #fffbef;
+  font-family: Georgia, serif;
+  border-radius: 5px;
+}
+.card-back {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}
+.card-back > div {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background:
+    repeating-linear-gradient(45deg, transparent 0 4px, var(--paper) 4px 5px),
+    repeating-linear-gradient(-45deg, var(--red) 0 4px, var(--paper) 4px 5px);
+  border: 1px solid var(--red);
+}
+.card-back span {
+  background: var(--paper);
+  font-weight: bold;
+  padding: 3px;
+}
+.reels {
+  border: 6px double var(--ink);
+  background: var(--red);
+  position: relative;
+}
+.reels > div > div {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+.reels svg {
+  max-width: 100%;
+}
+.outside button {
+  padding: 7px 9px;
+}
+.outside button:first-child,
+.numbers button[class*='bg-rose'] {
+  background: var(--red);
+}
+.outside button:nth-child(2),
+.numbers button[class*='bg-zinc'] {
+  background: var(--ink);
+}
+.outside button:nth-child(-n + 2) span,
+.numbers button span {
+  color: var(--paper);
+}
+.numbers button[class*='bg-emerald'] {
+  background: var(--color-jade);
+}
+.numbers button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+}
+.numbers button > span + span,
+.bet-mark {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: var(--paper);
+  color: var(--ink) !important;
+  border: 1px solid;
+  padding: 0 2px;
+  border-radius: 0;
+  font-size: 9px;
+}
+.wheel {
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+.roulette .playfield {
+  justify-content: space-between;
+}
+.roulette .print-panel:last-child > div:last-child > div:first-child > div,
+.sicbo .print-panel:last-child > div:last-child > div:first-child > div {
+  max-height: 44px;
+  overflow: auto;
+}

@@ -1,7 +1,23 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  createClient,
+  type RealtimePostgresChangesPayload,
+  type SupabaseClient,
+} from '@supabase/supabase-js';
 import { generateId } from '../engine/rng';
 import type { Action, Settlement } from '../engine/solo';
 import { ClockSync } from './clockSync';
+import type { Database } from './database.types';
+import {
+  mapConfig,
+  mapGroupBet,
+  mapGroupRound,
+  mapPlayer,
+  mapRound,
+  mapSettlement,
+  mapSnapshot,
+  object,
+  rpcJson,
+} from './supabaseMapping';
 import type {
   CasinoBackend,
   CasinoConfig,
@@ -13,114 +29,7 @@ import type {
   GroupSettlementItem,
   PlaceGroupBetInput,
   Player,
-  RouletteVariant,
 } from './types';
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-function mapConfig(row: any): CasinoConfig {
-  return {
-    sessionId: row.session_id,
-    initialChips: Number(row.initial_chips),
-    tableLimit: Number(row.table_limit),
-    rouletteVariant: row.roulette_variant as RouletteVariant,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapPlayer(row: any): Player {
-  return {
-    id: row.id,
-    sessionId: row.session_id,
-    nickname: row.nickname,
-    balance: Number(row.balance),
-    totalGranted: Number(row.total_granted),
-    totalWagered: Number(row.total_wagered),
-    totalWon: Number(row.total_won),
-    solo: row.solo_view ?? null,
-    version: Number(row.solo_version),
-    totalEv: Number(row.total_ev),
-    roundsPlayed: Number(row.rounds_played),
-    peakBalance: Number(row.peak_balance),
-    isBankrupt: Boolean(row.is_bankrupt),
-    bankruptCount: Number(row.bankrupt_count),
-    createdAt: row.created_at,
-    lastSeenAt: row.last_seen_at,
-  };
-}
-
-function mapRound(row: any): GameRoundRecord {
-  return {
-    id: row.id,
-    sessionId: row.session_id,
-    playerId: row.player_id,
-    playerNickname: row.player_nickname,
-    gameType: row.game_type,
-    mode: row.mode,
-    groupRoundId: row.group_round_id ?? null,
-    wager: Number(row.wager),
-    payout: Number(row.payout),
-    netProfit: Number(row.net_profit),
-    theoreticalEv: Number(row.theoretical_ev),
-    houseEdge: Number(row.house_edge),
-    outcomeSummary: row.outcome_summary ?? {},
-    createdAt: row.created_at,
-  };
-}
-
-function mapGroupRound(row: any): GroupRound {
-  return {
-    id: row.id,
-    sessionId: row.session_id,
-    gameType: row.game_type,
-    status: row.status,
-    config: row.config ?? {},
-    result: row.result ?? null,
-    startedAt: row.started_at,
-    settledAt: row.settled_at ?? null,
-  };
-}
-
-function mapGroupBet(row: any): GroupBet {
-  return {
-    id: row.id,
-    groupRoundId: row.group_round_id,
-    playerId: row.player_id,
-    playerNickname: row.player_nickname,
-    betPayload: row.bet_payload ?? {},
-    wager: Number(row.wager),
-    cashoutMultiplier: row.cashout_multiplier != null ? Number(row.cashout_multiplier) : null,
-    payout: Number(row.payout ?? 0),
-    settled: Boolean(row.settled),
-    createdAt: row.created_at,
-  };
-}
-
-function mapSettlement(raw: any): Settlement | null {
-  if (!raw) return null;
-  const summary = { ...(raw.outcomeSummary ?? {}) };
-  if (raw.gameType === 'crash') {
-    if (summary.crashPoint != null) summary.crashPoint = Number(summary.crashPoint);
-    summary.cashedOutAt = summary.cashedOutAt != null ? Number(summary.cashedOutAt) : null;
-  }
-  return {
-    gameType: raw.gameType,
-    wager: Number(raw.wager),
-    payout: Number(raw.payout),
-    houseEdge: Number(raw.houseEdge),
-    outcomeSummary: summary,
-  };
-}
-
-function mapSnapshot(data: any): CasinoSnapshot {
-  return {
-    mode: 'supabase',
-    config: mapConfig(data.config),
-    players: (data.players ?? []).map(mapPlayer),
-    rounds: (data.rounds ?? []).map(mapRound),
-    activeGroupRound: data.activeGroupRound ? mapGroupRound(data.activeGroupRound) : null,
-    activeGroupBets: (data.activeGroupBets ?? []).map(mapGroupBet),
-  };
-}
 
 function formatSupabaseError(error: { message?: string } | null): Error {
   const msg = error?.message ?? '알 수 없는 서버 오류가 발생했습니다.';
@@ -148,13 +57,13 @@ function formatSupabaseError(error: { message?: string } | null): Error {
 type RealtimeTable = 'casino_config' | 'players' | 'group_rounds' | 'group_bets' | 'game_rounds';
 interface RealtimePayload {
   eventType: 'INSERT' | 'UPDATE' | 'DELETE';
-  new?: Record<string, any>;
-  old?: Record<string, any>;
+  new?: unknown;
+  old?: { id?: unknown };
 }
 
 export class SupabaseAdapter implements CasinoBackend {
   public readonly mode = 'supabase' as const;
-  private client: SupabaseClient;
+  private client: SupabaseClient<Database>;
   private clock = new ClockSync();
   private listeners = new Set<(snapshot: CasinoSnapshot) => void>();
   private cachedSnapshot: CasinoSnapshot | null = null;
@@ -164,7 +73,7 @@ export class SupabaseAdapter implements CasinoBackend {
   private hasSubscribedOnce = false;
 
   constructor(url: string, anonKey: string) {
-    this.client = createClient(url, anonKey, {
+    this.client = createClient<Database>(url, anonKey, {
       realtime: { params: { eventsPerSecond: 10 } },
     });
   }
@@ -174,6 +83,7 @@ export class SupabaseAdapter implements CasinoBackend {
   }
 
   private recordClock(t0: number, serverNowMs: unknown): void {
+    if (typeof serverNowMs !== 'number' && typeof serverNowMs !== 'string') return;
     const parsed = Number(serverNowMs);
     if (Number.isFinite(parsed) && parsed > 0) {
       this.clock.recordSample(t0, Date.now(), parsed);
@@ -194,9 +104,8 @@ export class SupabaseAdapter implements CasinoBackend {
     }, delayMs);
   }
 
-  private upsertPlayerInCache(rawRow: any, fromRealtime: boolean): boolean {
-    if (!this.cachedSnapshot || !rawRow) return false;
-    const incoming = mapPlayer(rawRow);
+  private upsertPlayerInCache(incoming: Player, fromRealtime: boolean): boolean {
+    if (!this.cachedSnapshot) return false;
     if (incoming.sessionId !== this.cachedSnapshot.config.sessionId) return false;
 
     const players = this.cachedSnapshot.players;
@@ -216,9 +125,8 @@ export class SupabaseAdapter implements CasinoBackend {
     return true;
   }
 
-  private appendRoundInCache(rawRow: any): boolean {
-    if (!this.cachedSnapshot || !rawRow) return false;
-    const incoming = mapRound(rawRow);
+  private appendRoundInCache(incoming: GameRoundRecord): boolean {
+    if (!this.cachedSnapshot) return false;
     if (incoming.sessionId !== this.cachedSnapshot.config.sessionId) return false;
     if (this.cachedSnapshot.rounds.some((r) => r.id === incoming.id)) return false;
 
@@ -227,9 +135,8 @@ export class SupabaseAdapter implements CasinoBackend {
     return true;
   }
 
-  private upsertGroupRoundInCache(rawRow: any): boolean {
-    if (!this.cachedSnapshot || !rawRow) return false;
-    const incoming = mapGroupRound(rawRow);
+  private upsertGroupRoundInCache(incoming: GroupRound): boolean {
+    if (!this.cachedSnapshot) return false;
     if (incoming.sessionId !== this.cachedSnapshot.config.sessionId) return false;
 
     const cur = this.cachedSnapshot.activeGroupRound;
@@ -248,12 +155,10 @@ export class SupabaseAdapter implements CasinoBackend {
     return false;
   }
 
-  private upsertGroupBetInCache(rawRow: any): boolean {
-    if (!this.cachedSnapshot || !rawRow) return false;
-    const active = this.cachedSnapshot.activeGroupRound;
-    if (!active || rawRow.group_round_id !== active.id) return false;
+  private upsertGroupBetInCache(incoming: GroupBet): boolean {
+    if (!this.cachedSnapshot) return false;
+    if (incoming.groupRoundId !== this.cachedSnapshot.activeGroupRound?.id) return false;
 
-    const incoming = mapGroupBet(rawRow);
     const bets = this.cachedSnapshot.activeGroupBets;
     const idx = bets.findIndex((b) => b.id === incoming.id);
     if (idx >= 0) {
@@ -266,8 +171,8 @@ export class SupabaseAdapter implements CasinoBackend {
     return true;
   }
 
-  private removeGroupBetFromCache(id: string | undefined): boolean {
-    if (!this.cachedSnapshot || !id) return false;
+  private removeGroupBetFromCache(id: string): boolean {
+    if (!this.cachedSnapshot) return false;
     const next = this.cachedSnapshot.activeGroupBets.filter((b) => b.id !== id);
     if (next.length === this.cachedSnapshot.activeGroupBets.length) return false;
     this.cachedSnapshot = { ...this.cachedSnapshot, activeGroupBets: next };
@@ -284,48 +189,59 @@ export class SupabaseAdapter implements CasinoBackend {
     const { eventType, new: newRow, old: oldRow } = payload;
     let changed = false;
 
-    switch (table) {
-      case 'casino_config': {
-        if (!newRow) return;
-        const nextCfg = mapConfig(newRow);
-        if (nextCfg.sessionId !== this.cachedSnapshot.config.sessionId) {
-          this.scheduleFullRefresh(10);
-          return;
+    try {
+      switch (table) {
+        case 'casino_config': {
+          if (!newRow) return;
+          const nextCfg = mapConfig(newRow);
+          if (nextCfg.sessionId !== this.cachedSnapshot.config.sessionId) {
+            this.scheduleFullRefresh(10);
+            return;
+          }
+          this.cachedSnapshot = { ...this.cachedSnapshot, config: nextCfg };
+          changed = true;
+          break;
         }
-        this.cachedSnapshot = { ...this.cachedSnapshot, config: nextCfg };
-        changed = true;
-        break;
-      }
-      case 'players': {
-        if (eventType === 'DELETE') {
-          this.scheduleFullRefresh(50);
-          return;
+        case 'players': {
+          if (eventType === 'DELETE') {
+            this.scheduleFullRefresh(50);
+            return;
+          }
+          changed = this.upsertPlayerInCache(mapPlayer(newRow), true);
+          break;
         }
-        changed = this.upsertPlayerInCache(newRow, true);
-        break;
-      }
-      case 'game_rounds': {
-        if (eventType === 'INSERT') {
-          changed = this.appendRoundInCache(newRow);
+        case 'game_rounds': {
+          if (eventType === 'INSERT') {
+            changed = this.appendRoundInCache(mapRound(newRow));
+          }
+          break;
         }
-        break;
-      }
-      case 'group_rounds': {
-        if (eventType === 'DELETE') {
-          this.scheduleFullRefresh(20);
-          return;
+        case 'group_rounds': {
+          if (eventType === 'DELETE') {
+            this.scheduleFullRefresh(20);
+            return;
+          }
+          changed = this.upsertGroupRoundInCache(mapGroupRound(newRow));
+          break;
         }
-        changed = this.upsertGroupRoundInCache(newRow);
-        break;
-      }
-      case 'group_bets': {
-        if (eventType === 'DELETE') {
-          changed = this.removeGroupBetFromCache(oldRow?.id);
-        } else {
-          changed = this.upsertGroupBetInCache(newRow);
+        case 'group_bets': {
+          if (eventType === 'DELETE') {
+            const id = oldRow?.id;
+            if (typeof id !== 'string' || id.trim() === '') {
+              this.scheduleFullRefresh();
+              return;
+            }
+            changed = this.removeGroupBetFromCache(id);
+          } else {
+            changed = this.upsertGroupBetInCache(mapGroupBet(newRow));
+          }
+          break;
         }
-        break;
       }
+    } catch {
+      // An incomplete Realtime row should not enter the cache.
+      this.scheduleFullRefresh();
+      return;
     }
 
     if (changed) {
@@ -337,13 +253,15 @@ export class SupabaseAdapter implements CasinoBackend {
     if (this.realtimeSetup) return;
     this.realtimeSetup = true;
 
-    const onChange = (table: RealtimeTable) => (payload: any) => {
-      this.applyRealtimePayload(table, {
-        eventType: payload.eventType,
-        new: payload.new,
-        old: payload.old,
-      });
-    };
+    const onChange =
+      (table: RealtimeTable) =>
+      (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+        this.applyRealtimePayload(table, {
+          eventType: payload.eventType,
+          new: payload.new,
+          old: payload.old,
+        });
+      };
 
     this.client
       .channel('grand_felt_realtime')
@@ -393,8 +311,9 @@ export class SupabaseAdapter implements CasinoBackend {
     const t0 = Date.now();
     const { data, error } = await this.client.rpc('get_casino_snapshot');
     if (error || !data) throw formatSupabaseError(error);
-    this.recordClock(t0, data.serverNowMs);
-    const snap = mapSnapshot(data);
+    const response = object(data);
+    this.recordClock(t0, response.serverNowMs);
+    const snap = mapSnapshot(response);
     this.cachedSnapshot = snap;
     return snap;
   }
@@ -421,17 +340,18 @@ export class SupabaseAdapter implements CasinoBackend {
     const key = generateId();
     const { data, error } = await this.client
       .rpc('join_player', { p_name: trimmed, p_key: key })
-      .single<any>();
+      .single<Database['public']['Functions']['join_player']['Returns']>();
     if (error || !data) throw formatSupabaseError(error);
-    localStorage.setItem('grand_felt_key_' + data.id, key);
+    const player = mapPlayer(data);
+    localStorage.setItem(`grand_felt_key_${player.id}`, key);
     if (this.cachedSnapshot) {
-      if (this.upsertPlayerInCache(data, false)) {
+      if (this.upsertPlayerInCache(player, false)) {
         this.emitCachedSnapshot();
       }
     } else {
       await this.notifyListeners();
     }
-    return mapPlayer(data);
+    return player;
   }
 
   public async getPlayer(playerId: string): Promise<Player | null> {
@@ -445,24 +365,21 @@ export class SupabaseAdapter implements CasinoBackend {
   }
 
   private key(id: string) {
-    const key = localStorage.getItem('grand_felt_key_' + id);
+    const key = localStorage.getItem(`grand_felt_key_${id}`);
     if (!key) throw new Error('참가자 키가 없습니다. 새 참가자로 입장해 주세요.');
     return key;
   }
 
-  private applySoloResponse(data: any): void {
+  private applySoloResponse(data: Record<string, unknown>): void {
     if (!this.cachedSnapshot) {
       this.scheduleFullRefresh(10);
       return;
     }
-    let changed = false;
-    if (data?.player) {
-      changed = this.upsertPlayerInCache(data.player, false) || changed;
-    }
-    if (data?.round) {
-      changed = this.appendRoundInCache(data.round) || changed;
-    }
-    if (changed) {
+    const player = data.player == null ? null : mapPlayer(data.player);
+    const round = data.round == null ? null : mapRound(data.round);
+    const playerChanged = player && this.upsertPlayerInCache(player, false);
+    const roundChanged = round && this.appendRoundInCache(round);
+    if (playerChanged || roundChanged) {
       this.emitCachedSnapshot();
     }
   }
@@ -480,14 +397,15 @@ export class SupabaseAdapter implements CasinoBackend {
               p_key: playerKey,
               p_version: player.version,
               p_wager: action.wager,
-              p_auto: action.auto,
+              p_auto: action.auto ?? undefined,
             })
           : action.kind === 'cashout'
             ? this.client.rpc('solo_crash_cashout', {
                 p_id: player.id,
                 p_key: playerKey,
                 p_version: player.version,
-                p_claimed_at_ms: action.claimedAt != null ? Math.round(action.claimedAt) : null,
+                p_claimed_at_ms:
+                  action.claimedAt != null ? Math.round(action.claimedAt) : undefined,
               })
             : this.client.rpc('solo_crash_tick', {
                 p_id: player.id,
@@ -503,14 +421,16 @@ export class SupabaseAdapter implements CasinoBackend {
         throw formatSupabaseError(error);
       }
 
-      this.recordClock(t0, data.serverNowMs);
-      if (data.player || data.round) {
-        this.applySoloResponse(data);
+      const response = object(data);
+      const result = mapSettlement(response.result);
+      this.recordClock(t0, response.serverNowMs);
+      if (response.player || response.round) {
+        this.applySoloResponse(response);
       }
-      return mapSettlement(data.result);
+      return result;
     }
 
-    const { data, error } = await this.client.functions.invoke('solo', {
+    const { data, error } = await this.client.functions.invoke<unknown>('solo', {
       body: {
         playerId: player.id,
         key: playerKey,
@@ -523,21 +443,24 @@ export class SupabaseAdapter implements CasinoBackend {
       throw new Error('게임 진행에 실패했습니다. 연결과 잔액을 확인해 주세요.');
     }
 
-    this.recordClock(t0, data.serverNowMs);
-    if (data.player || data.round) {
-      this.applySoloResponse(data);
-    } else if (data.result) {
+    const response = object(data);
+    const result = mapSettlement(response.result);
+    this.recordClock(t0, response.serverNowMs);
+    if (response.player || response.round) {
+      this.applySoloResponse(response);
+    } else if (result) {
       await this.notifyListeners().catch(() => {});
     }
-    return mapSettlement(data.result);
+    return result;
   }
 
   public async settleDueCrash(id: string) {
     const t0 = Date.now();
     const { data, error } = await this.client.rpc('settle_due_crash', { p_id: id });
     if (error) throw formatSupabaseError(error);
-    this.recordClock(t0, data?.serverNowMs);
-    if (data?.settled === true) {
+    const response = data == null ? null : object(data);
+    this.recordClock(t0, response?.serverNowMs);
+    if (response?.settled === true) {
       await this.notifyListeners();
     }
   }
@@ -551,24 +474,23 @@ export class SupabaseAdapter implements CasinoBackend {
       p_player_id: input.playerId,
       p_key: this.key(input.playerId),
       p_wager: input.wager,
-      p_bet_payload: input.betPayload,
+      p_bet_payload: rpcJson(input.betPayload),
     });
     if (error || !data) throw formatSupabaseError(error);
-    this.recordClock(t0, data.serverNowMs);
+    const response = object(data);
+    const player = mapPlayer(response.player);
+    const bet = mapGroupBet(response.bet);
+    this.recordClock(t0, response.serverNowMs);
 
     if (this.cachedSnapshot) {
-      let changed = false;
-      if (data.player) changed = this.upsertPlayerInCache(data.player, false) || changed;
-      if (data.bet) changed = this.upsertGroupBetInCache(data.bet) || changed;
-      if (changed) this.emitCachedSnapshot();
+      const playerChanged = this.upsertPlayerInCache(player, false);
+      const betChanged = this.upsertGroupBetInCache(bet);
+      if (playerChanged || betChanged) this.emitCachedSnapshot();
     } else {
       await this.notifyListeners();
     }
 
-    return {
-      player: mapPlayer(data.player),
-      bet: mapGroupBet(data.bet),
-    };
+    return { player, bet };
   }
 
   public async cashoutGroupCrash(
@@ -582,22 +504,25 @@ export class SupabaseAdapter implements CasinoBackend {
       p_group_round_id: groupRoundId,
       p_player_id: playerId,
       p_key: this.key(playerId),
-      p_claimed_at_ms: claimedAtMs != null ? Math.round(claimedAtMs) : null,
+      p_claimed_at_ms: claimedAtMs != null ? Math.round(claimedAtMs) : undefined,
     });
     if (error) throw formatSupabaseError(error);
-    this.recordClock(t0, data?.serverNowMs);
+    if (data == null) return null;
+    const response = object(data);
+    this.recordClock(t0, response.serverNowMs);
 
-    const betRow = data && 'bet' in data ? data.bet : data;
-    if (!betRow) return null;
+    const betRow = 'bet' in response ? response.bet : response;
+    if (betRow == null) return null;
 
+    const bet = mapGroupBet(betRow);
     if (this.cachedSnapshot) {
-      if (this.upsertGroupBetInCache(betRow)) {
+      if (this.upsertGroupBetInCache(bet)) {
         this.emitCachedSnapshot();
       }
     } else {
       await this.notifyListeners();
     }
-    return mapGroupBet(betRow);
+    return bet;
   }
 
   public async verifyHostPin(pin: string): Promise<boolean> {
@@ -613,12 +538,13 @@ export class SupabaseAdapter implements CasinoBackend {
       p_amount: amount,
     });
     if (error || !data) throw formatSupabaseError(error);
+    const player = mapPlayer(data);
     if (this.cachedSnapshot) {
-      if (this.upsertPlayerInCache(data, false)) this.emitCachedSnapshot();
+      if (this.upsertPlayerInCache(player, false)) this.emitCachedSnapshot();
     } else {
       await this.notifyListeners();
     }
-    return mapPlayer(data);
+    return player;
   }
 
   public async hostUpdateConfig(
@@ -627,9 +553,9 @@ export class SupabaseAdapter implements CasinoBackend {
   ): Promise<CasinoConfig> {
     const { data, error } = await this.client.rpc('host_update_config', {
       p_pin: pin,
-      p_roulette_variant: patch.rouletteVariant ?? null,
-      p_table_limit: patch.tableLimit ?? null,
-      p_initial_chips: patch.initialChips ?? null,
+      p_roulette_variant: patch.rouletteVariant,
+      p_table_limit: patch.tableLimit,
+      p_initial_chips: patch.initialChips,
     });
     if (error || !data) throw formatSupabaseError(error);
     const mapped = mapConfig(data);
@@ -657,15 +583,16 @@ export class SupabaseAdapter implements CasinoBackend {
     const { data, error } = await this.client.rpc('host_open_group_round', {
       p_pin: pin,
       p_game_type: gameType,
-      p_config: config,
+      p_config: rpcJson(config),
     });
     if (error || !data) throw formatSupabaseError(error);
+    const round = mapGroupRound(data);
     if (this.cachedSnapshot) {
-      if (this.upsertGroupRoundInCache(data)) this.emitCachedSnapshot();
+      if (this.upsertGroupRoundInCache(round)) this.emitCachedSnapshot();
     } else {
       await this.notifyListeners();
     }
-    return mapGroupRound(data);
+    return round;
   }
 
   public async hostLockGroupRound(pin: string, roundId: string): Promise<GroupRound> {
@@ -675,12 +602,13 @@ export class SupabaseAdapter implements CasinoBackend {
       p_next_status: 'locked',
     });
     if (error || !data) throw formatSupabaseError(error);
+    const round = mapGroupRound(data);
     if (this.cachedSnapshot) {
-      if (this.upsertGroupRoundInCache(data)) this.emitCachedSnapshot();
+      if (this.upsertGroupRoundInCache(round)) this.emitCachedSnapshot();
     } else {
       await this.notifyListeners();
     }
-    return mapGroupRound(data);
+    return round;
   }
 
   public async hostRevealGroupRound(
@@ -693,16 +621,17 @@ export class SupabaseAdapter implements CasinoBackend {
       p_pin: pin,
       p_round_id: roundId,
       p_next_status: 'revealing',
-      p_config_patch: revealConfig ?? null,
-      p_result: result ?? null,
+      p_config_patch: rpcJson(revealConfig ?? null),
+      p_result: rpcJson(result ?? null),
     });
     if (error || !data) throw formatSupabaseError(error);
+    const round = mapGroupRound(data);
     if (this.cachedSnapshot) {
-      if (this.upsertGroupRoundInCache(data)) this.emitCachedSnapshot();
+      if (this.upsertGroupRoundInCache(round)) this.emitCachedSnapshot();
     } else {
       await this.notifyListeners();
     }
-    return mapGroupRound(data);
+    return round;
   }
 
   public async hostSettleGroupRound(
@@ -714,8 +643,8 @@ export class SupabaseAdapter implements CasinoBackend {
     const { data, error } = await this.client.rpc('host_settle_group_round', {
       p_pin: pin,
       p_round_id: roundId,
-      p_result: result,
-      p_settlements: settlements,
+      p_result: rpcJson(result),
+      p_settlements: rpcJson(settlements),
     });
     if (error || !data) throw formatSupabaseError(error);
     await this.notifyListeners();

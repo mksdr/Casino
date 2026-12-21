@@ -80,6 +80,15 @@ pnpm build
    ```
 5. 앱을 다시 시작하면 우측 상단 배지가 `ONLINE` / `Supabase 실시간`으로 자동 전환됩니다.
 
+### DB 타입 갱신
+
+로컬 Supabase DB에 마이그레이션을 적용한 뒤 타입을 다시 생성합니다.
+
+```sh
+supabase gen types typescript --schema public > src/adapters/database.types.ts
+pnpm exec biome format --write src/adapters/database.types.ts
+```
+
 ### 기존 설치 업데이트 및 검증
 
 - 진행 중인 단체전에 영향을 주는 스키마 변경은 정산이나 환불이 끝난 후 배포합니다. 개인 키 도입 이전에 입장한 참가자는 새 참가자로 입장해야 합니다. 기존 기록은 남습니다. 공개 행사 전에는 기본 PIN을 변경하세요.

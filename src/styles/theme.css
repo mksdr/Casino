@@ -1,0 +1,102 @@
+@theme {
+  --font-serif: 'Noto Serif KR Variable', 'Batang', serif;
+  --font-display: 'Bodoni Moda Variable', var(--font-serif);
+  --font-sans: 'Pretendard Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Consolas', 'Pretendard Variable', monospace;
+  --color-ink: #29241f;
+  --color-paper: #faf2dc;
+  --color-vermilion: #b83420;
+  --color-jade: #205843;
+  --color-navy: #294d63;
+}
+@layer base {
+  nav,
+  label,
+  select,
+  button,
+  input,
+  textarea,
+  .text-xs,
+  .invitation {
+    font-family: var(--font-sans);
+  }
+}
+:root {
+  font-family: var(--font-serif);
+  color-scheme: light;
+  --paper: var(--color-paper);
+  --ink: var(--color-ink);
+  --red: var(--color-vermilion);
+  --rule: #29241f66;
+  color: var(--ink);
+  background: #f3ead4;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #302c28;
+  --color-ink: #f7eed9;
+  --color-vermilion: #ff8768;
+  --color-jade: #8cd9b7;
+  --color-navy: #a5cdea;
+  --rule: #f7eed96b;
+  background: #211f1c;
+}
+[data-theme='dark'] .gate {
+  background: #211f1c;
+  color: var(--ink);
+}
+/* The colours of physical pieces and printed suits are independent of the desk. */
+.ticket,
+.card-face,
+.card-back,
+.mini-card,
+.wheel,
+.casino-chip,
+.reels,
+.numbers,
+.outside button:nth-child(-n + 2),
+.solid-bet,
+.pocket-history .text-paper,
+.roadmap {
+  color-scheme: light;
+  --color-paper: #faf2dc;
+  --color-ink: #29241f;
+  --color-vermilion: #b83420;
+  --color-jade: #205843;
+  --paper: var(--color-paper);
+  --ink: var(--color-ink);
+  --red: var(--color-vermilion);
+}
+[data-theme='dark'] .wheel .border-t-ink {
+  border-top-color: #ff8768;
+}
+[data-theme='dark'] .casino-chip[aria-pressed='true'] {
+  outline-color: #ff8768;
+}
+[data-theme='dark'] .numbers button:hover:enabled {
+  outline-color: var(--paper);
+}
+[data-theme='dark'] .solid-bet {
+  --tw-ring-color: #faf2dc;
+}
+[data-theme='dark'] :is(.numbers button, .outside button:nth-child(-n + 2), .solid-bet) {
+  outline: 1px solid #faf2dc66;
+  outline-offset: -1px;
+}
+[data-theme='dark'] :is(.numbers button, .outside button, .solid-bet, .casino-chip):focus-visible {
+  outline: 2px solid #faf2dc;
+  outline-offset: 1px;
+}
+[data-theme='dark'] .numbers button:has(span + span) {
+  outline: 2px solid #faf2dc;
+}
+[data-theme='dark'] .casino-chip:nth-child(5) {
+  outline-color: #faf2dc;
+}
+[data-theme='dark'] .reels {
+  border-color: #faf2dc;
+}
+[data-theme='dark'] .card-face:focus-visible {
+  outline-color: #faf2dc;
+}

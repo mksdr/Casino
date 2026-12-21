@@ -29,7 +29,15 @@ begin
      or has_function_privilege('authenticated','read_solo(uuid,uuid,bigint)','execute')
      or has_function_privilege('anon','_settle_group(uuid,jsonb,jsonb)','execute')
      or has_function_privilege('anon','_settle_solo_crash(players,integer,integer,numeric,numeric)','execute')
+     or has_function_privilege('anon','public._draw_crash_point()','execute')
+     or has_function_privilege('authenticated','public._draw_crash_point()','execute')
      or to_regproc('public.record_solo_round') is not null then raise exception 'unsafe grants'; end if;
+
+  -- CSPRNG crash draws are bounded and quantized to two decimal places.
+  if exists (
+    select from (select public._draw_crash_point() as point from generate_series(1, 64)) draws
+    where point is null or point not between 1.00 and 500.00 or point <> trunc(point, 2)
+  ) then raise exception 'invalid crash point'; end if;
 
   -- Snapshot RPC check
   snap := get_casino_snapshot();

@@ -1,0 +1,25 @@
+.display header {
+  border-block: 6px double var(--ink);
+}
+.display .masthead,
+.host .masthead {
+  font-size: 32px;
+  color: var(--red);
+}
+.display h2,
+.host h2 {
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 8px;
+  color: var(--ink);
+}
+.display section,
+.host section {
+  border-top: 3px solid var(--ink);
+}
+.display .playfield {
+  border: 5px double var(--red);
+}
+.host input,
+.host select {
+  border-bottom: 2px solid var(--ink);
+}
