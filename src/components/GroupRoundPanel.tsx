@@ -1,14 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Flame, HelpCircle, Radio, TrendingUp, Users } from 'lucide-react';
-import { GroupBet, GroupRound, Player, RouletteVariant } from '../adapters/types';
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { GroupBet, GroupRound, Player, RouletteVariant } from '../adapters/types';
 import { useCasino } from '../context/CasinoContext';
-import { ChipSelector } from './ChipSelector';
-import { DieFace } from './DieFace';
-import { PlayingCard } from './PlayingCard';
-import { RouletteWheel } from './RouletteWheel';
 import {
-  BaccaratBetTarget,
-  BaccaratHandOutcome,
+  type BaccaratBetTarget,
+  type BaccaratHandOutcome,
   formatBaccaratTarget,
 } from '../engine/baccarat';
 import { multiplierAtSeconds } from '../engine/crash';
@@ -16,14 +13,16 @@ import { getGameGuide } from '../engine/gameGuides';
 import { GAME_META } from '../engine/mathInsights';
 import {
   formatRouletteBetLabel,
-  RouletteBetKind,
-  RoulettePocket,
+  type RouletteBetKind,
+  type RoulettePocket,
 } from '../engine/roulette';
-import {
-  formatSicBoBetLabel,
-  SicBoBetKind,
-  SicBoOutcome,
-} from '../engine/sicbo';
+import { formatSicBoBetLabel, type SicBoBetKind, type SicBoOutcome } from '../engine/sicbo';
+import { ChipSelector } from './ChipSelector';
+import { DieFace } from './DieFace';
+import { keyedCards, PlayingCard } from './PlayingCard';
+import { RouletteWheel } from './RouletteWheel';
+
+const DICE_SLOTS = ['die-1', 'die-2', 'die-3'] as const;
 
 interface GroupRoundPanelProps {
   round: GroupRound;
@@ -34,7 +33,12 @@ interface GroupRoundPanelProps {
   onCashoutCrash?: (multiplier: number, claimedAtMs: number) => Promise<GroupBet | null>;
 }
 
-const ROULETTE_QUICK_CHOICES: Array<{ kind: RouletteBetKind; label: string; odds: string; cls: string }> = [
+const ROULETTE_QUICK_CHOICES: Array<{
+  kind: RouletteBetKind;
+  label: string;
+  odds: string;
+  cls: string;
+}> = [
   { kind: 'red', label: '빨강 (RED)', odds: '2배 (1:1)', cls: 'solid-bet bg-vermilion' },
   { kind: 'black', label: '검정 (BLACK)', odds: '2배 (1:1)', cls: 'solid-bet bg-ink' },
   { kind: 'even', label: '짝수', odds: '2배 (1:1)', cls: 'bg-paper border-ink/30' },
@@ -69,7 +73,10 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
 }) => {
   const { openGuideModal, getServerNow } = useCasino();
   const [wager, setWager] = useState(Math.min(500, player.balance, tableLimit));
-  const [selectedRoulette, setSelectedRoulette] = useState<{ kind: RouletteBetKind; value?: string }>({
+  const [selectedRoulette, setSelectedRoulette] = useState<{
+    kind: RouletteBetKind;
+    value?: string;
+  }>({
     kind: 'red',
   });
   const [selectedBaccarat, setSelectedBaccarat] = useState<BaccaratBetTarget>('banker');
@@ -82,18 +89,17 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const myBets = useMemo(
-    () => bets.filter((b) => b.playerId === player.id),
-    [bets, player.id],
-  );
+  const myBets = useMemo(() => bets.filter((b) => b.playerId === player.id), [bets, player.id]);
   const myTotalWager = useMemo(() => myBets.reduce((s, b) => s + b.wager, 0), [myBets]);
   const remainingLimit = Math.max(0, Math.min(player.balance, tableLimit - myTotalWager));
 
-  // Live Crash multiplier clock synced with server clock + 1.5s pre-launch countdown
-  useEffect(() => {
+  // Reset cashout feedback when a new group round starts
+  const [prevRoundId, setPrevRoundId] = useState(round.id);
+  if (prevRoundId !== round.id) {
+    setPrevRoundId(round.id);
     setCashoutNotice(null);
     setPendingCashoutMult(null);
-  }, [round.id]);
+  }
 
   useEffect(() => {
     if (round.gameType !== 'crash') return;
@@ -130,7 +136,10 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
     round.status === 'betting'
       ? { label: '베팅 접수 중', cls: 'bg-emerald-500/20 text-jade border-emerald-400/40' }
       : round.status === 'locked'
-        ? { label: '베팅 마감 · 추첨 대기', cls: 'bg-amber-500/20 text-vermilion border-amber-400/40' }
+        ? {
+            label: '베팅 마감 · 추첨 대기',
+            cls: 'bg-amber-500/20 text-vermilion border-amber-400/40',
+          }
         : round.status === 'revealing'
           ? { label: 'LIVE 진행 중!', cls: 'bg-vermilion/25 text-ink border-ink/50' }
           : { label: '정산 완료', cls: 'bg-zinc-700/40 text-zinc-200 border-zinc-500/40' };
@@ -144,7 +153,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
     setError(null);
     try {
       if (round.gameType === 'roulette') {
-        const value = selectedRoulette.kind === 'straight' ? selectedRoulette.value ?? '0' : undefined;
+        const value =
+          selectedRoulette.kind === 'straight' ? (selectedRoulette.value ?? '0') : undefined;
         await onPlaceBet(betAmt, {
           kind: selectedRoulette.kind,
           value,
@@ -192,7 +202,9 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
         setCashoutNotice('아쉽게도 이미 크래시된 시점이었습니다.');
       }
     } catch (err) {
-      setCashoutNotice(err instanceof Error ? err.message : '캐시아웃 처리 중 오류가 발생했습니다.');
+      setCashoutNotice(
+        err instanceof Error ? err.message : '캐시아웃 처리 중 오류가 발생했습니다.',
+      );
     } finally {
       setCashingOut(false);
       setPendingCashoutMult(null);
@@ -204,7 +216,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
   const resultPocket = (round.result?.pocket as RoulettePocket | undefined) ?? null;
   const baccaratResult = round.result as unknown as BaccaratHandOutcome | null;
   const sicBoResult = round.result as unknown as SicBoOutcome | null;
-  const myCrashBet = round.gameType === 'crash' ? myBets[0] ?? null : null;
+  const myCrashBet = round.gameType === 'crash' ? (myBets[0] ?? null) : null;
 
   return (
     <div className="print-panel rounded-sm border-ink/50 p-4 sm:p-5 space-y-4">
@@ -218,7 +230,9 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
               <h3 className="text-sm font-extrabold text-ink">
                 단체 동시 베팅 라운드 · {GAME_META[round.gameType].name}
               </h3>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge.cls}`}>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge.cls}`}
+              >
                 {statusBadge.label}
               </span>
             </div>
@@ -294,7 +308,9 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                           })
                         }
                         className={`rounded-sm border px-2.5 py-2.5 text-center transition ${opt.cls} ${
-                          isSelected ? 'ring-2 ring-ink ring-offset-2' : 'opacity-80 hover:opacity-100'
+                          isSelected
+                            ? 'ring-2 ring-ink ring-offset-2'
+                            : 'opacity-80 hover:opacity-100'
                         }`}
                       >
                         <div className="text-xs font-bold text-ink">{opt.label}</div>
@@ -334,8 +350,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                   PLAYER · {baccaratResult.playerScore}
                 </p>
                 <div className="flex justify-center gap-1.5">
-                  {baccaratResult.playerCards.map((c, i) => (
-                    <PlayingCard key={i} card={c} size="sm" />
+                  {keyedCards(baccaratResult.playerCards).map(({ card, key }) => (
+                    <PlayingCard key={key} card={card} size="sm" />
                   ))}
                 </div>
               </div>
@@ -344,8 +360,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                   BANKER · {baccaratResult.bankerScore}
                 </p>
                 <div className="flex justify-center gap-1.5">
-                  {baccaratResult.bankerCards.map((c, i) => (
-                    <PlayingCard key={i} card={c} size="sm" />
+                  {keyedCards(baccaratResult.bankerCards).map(({ card, key }) => (
+                    <PlayingCard key={key} card={card} size="sm" />
                   ))}
                 </div>
               </div>
@@ -435,9 +451,7 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                     : `지금 멈추기 · 캐시아웃! (${Math.floor(myCrashBet.wager * liveCrashMult).toLocaleString()} 칩 수령)`}
               </button>
             )}
-            {cashoutNotice && (
-              <p className="text-xs font-bold text-vermilion">{cashoutNotice}</p>
-            )}
+            {cashoutNotice && <p className="text-xs font-bold text-vermilion">{cashoutNotice}</p>}
             {myCrashBet && myCrashBet.cashoutMultiplier && (
               <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 font-mono text-xs font-bold text-jade">
                 ✓ {myCrashBet.cashoutMultiplier.toFixed(2)}x 캐시아웃 완료!
@@ -480,8 +494,13 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
           {sicBoResult && sicBoResult.dice && (
             <div className="flex flex-col items-center gap-2 rounded-sm border border-ink/25 bg-paper/75 p-4">
               <div className="flex gap-3">
-                {sicBoResult.dice.map((d, i) => (
-                  <DieFace key={i} value={d} rolling={round.status === 'revealing'} size={56} />
+                {DICE_SLOTS.map((slot, i) => (
+                  <DieFace
+                    key={slot}
+                    value={sicBoResult.dice[i]}
+                    rolling={round.status === 'revealing'}
+                    size={56}
+                  />
                 ))}
               </div>
               <p className="font-mono text-sm font-bold text-ink">
@@ -545,7 +564,8 @@ export const GroupRoundPanel: React.FC<GroupRoundPanelProps> = ({
                 key={b.id}
                 className="rounded-full border border-emerald-400/30 bg-paper px-2.5 py-0.5 font-mono text-[11px] text-jade"
               >
-                {String(b.betPayload.label ?? b.betPayload.kind ?? '참가')} · {b.wager.toLocaleString()}칩
+                {String(b.betPayload.label ?? b.betPayload.kind ?? '참가')} ·{' '}
+                {b.wager.toLocaleString()}칩
                 {b.cashoutMultiplier ? ` (${b.cashoutMultiplier.toFixed(2)}x 탈출)` : ''}
               </span>
             ))}

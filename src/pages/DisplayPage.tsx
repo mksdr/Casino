@@ -1,20 +1,33 @@
-import { ThemeSelect } from '../components/ThemeSelect';
-import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Award,
+  BookOpen,
+  Radio,
+  Shield,
+  Spade,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Award, BookOpen, Radio, Shield, Spade, Users, Volume2, VolumeX } from 'lucide-react';
-import { RouletteVariant } from '../adapters/types';
+import type { RouletteVariant } from '../adapters/types';
 import { DieFace } from '../components/DieFace';
 import { LawOfLargeNumbersChart } from '../components/LawOfLargeNumbersChart';
 import { LegalBanner } from '../components/LegalBanner';
-import { PlayingCard } from '../components/PlayingCard';
+import { keyedCards, PlayingCard } from '../components/PlayingCard';
 import { RouletteWheel } from '../components/RouletteWheel';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { useCasino } from '../context/CasinoContext';
-import { BaccaratHandOutcome } from '../engine/baccarat';
+import type { BaccaratHandOutcome } from '../engine/baccarat';
 import { multiplierAtSeconds } from '../engine/crash';
 import { getGameGuide } from '../engine/gameGuides';
 import { GAME_META } from '../engine/mathInsights';
-import { RoulettePocket } from '../engine/roulette';
-import { SicBoOutcome } from '../engine/sicbo';
+import type { RoulettePocket } from '../engine/roulette';
+import type { SicBoOutcome } from '../engine/sicbo';
+
+const DICE_SLOTS = ['die-1', 'die-2', 'die-3'] as const;
 
 export const DisplayPage: React.FC = () => {
   const { snapshot, loading, muted, toggleMute, getServerNow } = useCasino();
@@ -87,9 +100,7 @@ export const DisplayPage: React.FC = () => {
               <h1 className="font-display text-xl font-extrabold tracking-wider masthead">
                 GRAND FELT · LIVE BOARD
               </h1>
-              <p className="text-xs text-ink">
-                실시간 순위와 대수의 법칙
-              </p>
+              <p className="text-xs text-ink">실시간 순위와 대수의 법칙</p>
             </div>
           </div>
 
@@ -190,9 +201,13 @@ export const DisplayPage: React.FC = () => {
                         PLAYER {baccaratResult?.playerScore ?? '-'}
                       </p>
                       <div className="flex justify-center gap-1.5 min-h-[80px] items-center">
-                        {baccaratResult?.playerCards?.map((c, i) => (
-                          <PlayingCard key={i} card={c} size="sm" />
-                        )) ?? <span className="text-xs text-ink">대기 중</span>}
+                        {baccaratResult?.playerCards ? (
+                          keyedCards(baccaratResult.playerCards).map(({ card, key }) => (
+                            <PlayingCard key={key} card={card} size="sm" />
+                          ))
+                        ) : (
+                          <span className="text-xs text-ink">대기 중</span>
+                        )}
                       </div>
                     </div>
                     <div className="rounded-sm border border-rose-400/35 bg-paper/80 p-4 text-center space-y-2">
@@ -200,9 +215,13 @@ export const DisplayPage: React.FC = () => {
                         BANKER {baccaratResult?.bankerScore ?? '-'}
                       </p>
                       <div className="flex justify-center gap-1.5 min-h-[80px] items-center">
-                        {baccaratResult?.bankerCards?.map((c, i) => (
-                          <PlayingCard key={i} card={c} size="sm" />
-                        )) ?? <span className="text-xs text-ink">대기 중</span>}
+                        {baccaratResult?.bankerCards ? (
+                          keyedCards(baccaratResult.bankerCards).map(({ card, key }) => (
+                            <PlayingCard key={key} card={card} size="sm" />
+                          ))
+                        ) : (
+                          <span className="text-xs text-ink">대기 중</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -233,10 +252,10 @@ export const DisplayPage: React.FC = () => {
                 {activeGroup.gameType === 'sicbo' && (
                   <div className="flex flex-col items-center gap-3 rounded-sm border border-ink/35 bg-paper/80 p-6 w-full">
                     <div className="flex gap-4">
-                      {(sicBoResult?.dice ?? [3, 4, 5]).map((d, i) => (
+                      {DICE_SLOTS.map((slot, i) => (
                         <DieFace
-                          key={i}
-                          value={d}
+                          key={slot}
+                          value={(sicBoResult?.dice ?? [3, 4, 5])[i]}
                           rolling={activeGroup.status === 'revealing'}
                           size={76}
                         />
@@ -331,9 +350,7 @@ export const DisplayPage: React.FC = () => {
                           </span>
                         )}
                         <span className="font-bold text-ink">{r.playerNickname}</span>
-                        <span className="text-ink font-mono">
-                          베팅 {r.wager.toLocaleString()}
-                        </span>
+                        <span className="text-ink font-mono">베팅 {r.wager.toLocaleString()}</span>
                       </div>
                       <span
                         className={`font-mono font-bold tabular-nums ${
@@ -416,11 +433,7 @@ export const DisplayPage: React.FC = () => {
                       <div className="text-right">
                         <p
                           className={`font-mono text-sm font-extrabold tabular-nums ${
-                            net > 0
-                              ? 'text-jade'
-                              : net < 0
-                                ? 'text-vermilion'
-                                : 'text-ink'
+                            net > 0 ? 'text-jade' : net < 0 ? 'text-vermilion' : 'text-ink'
                           }`}
                         >
                           {net > 0 ? `+${net.toLocaleString()}` : net.toLocaleString()}

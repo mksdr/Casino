@@ -1,5 +1,15 @@
-import React from 'react';
-import { Card, isRedSuit, suitSymbol } from '../engine/cards';
+import type React from 'react';
+import { type Card, isRedSuit, suitSymbol } from '../engine/cards';
+
+export function keyedCards(cards: readonly Card[]): Array<{ card: Card; key: string }> {
+  const seen = new Map<string, number>();
+  return cards.map((card) => {
+    const base = card.faceDown ? 'facedown' : `${card.suit}-${card.rank}`;
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    return { card, key: `${base}-${count}` };
+  });
+}
 
 interface PlayingCardProps {
   card: Card;
@@ -27,8 +37,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 
   if (card.faceDown) {
     return (
-      <div
-        className={`card-back animate-card-deal ${dims}`}>
+      <div className={`card-back animate-card-deal ${dims}`}>
         <div>
           <span>GF</span>
         </div>
@@ -58,7 +67,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     >
       {held && (
         <span
-          aria-label="유지됨 (HOLD)"
+          title="유지됨 (HOLD)"
           className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-vermilion px-2 py-0.5 font-sans text-[9px] font-extrabold text-paper shadow"
         >
           유지
@@ -66,20 +75,26 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       )}
       {!held && recommended && (
         <span
-          aria-label="초보 추천 카드"
+          title="초보 추천 카드"
           className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-jade px-2 py-0.5 font-sans text-[9px] font-extrabold text-paper shadow"
         >
           추천
         </span>
       )}
-      <div className={`flex flex-col items-start leading-none font-bold ${red ? 'text-vermilion' : 'text-zinc-900'}`}>
+      <div
+        className={`flex flex-col items-start leading-none font-bold ${red ? 'text-vermilion' : 'text-zinc-900'}`}
+      >
         <span className="font-mono">{card.rank}</span>
         <span className="text-[0.85em]">{sym}</span>
       </div>
-      <div className={`absolute inset-0 grid place-items-center text-2xl leading-none ${red ? 'text-vermilion' : 'text-zinc-900'}`}>
+      <div
+        className={`absolute inset-0 grid place-items-center text-2xl leading-none ${red ? 'text-vermilion' : 'text-zinc-900'}`}
+      >
         {sym}
       </div>
-      <div className={`flex flex-col items-end leading-none font-bold rotate-180 ${red ? 'text-vermilion' : 'text-zinc-900'}`}>
+      <div
+        className={`flex flex-col items-end leading-none font-bold rotate-180 ${red ? 'text-vermilion' : 'text-zinc-900'}`}
+      >
         <span className="font-mono">{card.rank}</span>
       </div>
     </button>

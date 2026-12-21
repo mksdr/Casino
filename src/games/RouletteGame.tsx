@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { RotateCcw, ArrowRight, Trash2 } from 'lucide-react';
-import { RouletteVariant } from '../adapters/types';
+import { ArrowRight, RotateCcw, Trash2 } from 'lucide-react';
+import type React from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { RouletteVariant } from '../adapters/types';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
@@ -12,11 +13,11 @@ import {
   evaluateRouletteBets,
   formatRouletteBetLabel,
   getPocketColor,
-  RouletteBet,
-  RouletteBetKind,
-  RouletteColor,
-  RoulettePocket,
-  spinRoulette,
+  type RouletteBet,
+  type RouletteBetKind,
+  type RouletteColor,
+  type RoulettePocket,
+  type spinRoulette,
 } from '../engine/roulette';
 
 const OUTSIDE_BETS: Array<{ kind: RouletteBetKind; label: string; odds: string; tone?: string }> = [
@@ -48,14 +49,15 @@ export const RouletteGame: React.FC = () => {
   const [bets, setBets] = useState<RouletteBet[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [lastPocket, setLastPocket] = useState<RoulettePocket | null>(null);
-  const [history, setHistory] = useState<Array<{ pocket: RoulettePocket; color: RouletteColor }>>(
-    [],
-  );
+  const [history, setHistory] = useState<
+    Array<{ id: number; pocket: RoulettePocket; color: RouletteColor }>
+  >([]);
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
     null,
   );
   const [showNumbers, setShowNumbers] = useState(true);
 
+  const historySeqRef = useRef(0);
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
 
@@ -107,10 +109,10 @@ export const RouletteGame: React.FC = () => {
 
       await new Promise((resolve) => setTimeout(resolve, 3250));
 
-      const nextHistory = [{ pocket: outcome.pocket, color: outcome.color }, ...history].slice(
-        0,
-        14,
-      );
+      const nextHistory = [
+        { id: ++historySeqRef.current, pocket: outcome.pocket, color: outcome.color },
+        ...history,
+      ].slice(0, 14);
       setHistory(nextHistory);
 
       // Count consecutive red/black streak
@@ -255,7 +257,7 @@ export const RouletteGame: React.FC = () => {
               ) : (
                 history.map((h, idx) => (
                   <span
-                    key={`${h.pocket}-${idx}`}
+                    key={h.id}
                     className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] font-bold text-paper shadow ${
                       h.color === 'green'
                         ? 'bg-emerald-600 ring-1 ring-emerald-300/60'

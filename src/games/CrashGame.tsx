@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Rocket, TrendingUp } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
@@ -32,17 +32,14 @@ export const CrashGame: React.FC = () => {
   const [launching, setLaunching] = useState<OptimisticLaunch | null>(null);
   const [cashingOut, setCashingOut] = useState<PendingCashout | null>(null);
   const [lastPhase, setPhase] = useState<CrashPhase>('idle');
-  const phase: CrashPhase = cashingOut
-    ? 'cashing_out'
-    : flight || launching
-      ? 'flying'
-      : lastPhase;
+  const phase: CrashPhase = cashingOut ? 'cashing_out' : flight || launching ? 'flying' : lastPhase;
   const [currentMult, setCurrentMult] = useState(1.0);
   const [crashPoint, setCrashPoint] = useState<number | null>(null);
   const [cashedAt, setCashedAt] = useState<number | null>(null);
-  const [history, setHistory] = useState<number[]>([]);
+  const [history, setHistory] = useState<Array<{ id: number; value: number }>>([]);
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' } | null>(null);
 
+  const historySeqRef = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -50,7 +47,9 @@ export const CrashGame: React.FC = () => {
   const settledFlightRef = useRef<number | null>(null);
   const currentPlayerIdRef = useRef<string | null>(currentPlayer?.id ?? null);
   currentPlayerIdRef.current = currentPlayer?.id ?? null;
-  const activeFlightStartRef = useRef<number | null>(flight?.started ?? launching?.startedMs ?? null);
+  const activeFlightStartRef = useRef<number | null>(
+    flight?.started ?? launching?.startedMs ?? null,
+  );
   activeFlightStartRef.current = flight?.started ?? launching?.startedMs ?? null;
   const playSoloRef = useRef(playSolo);
   playSoloRef.current = playSolo;
@@ -184,7 +183,7 @@ export const CrashGame: React.FC = () => {
       setPhase(finalPhase);
       setCrashPoint(cp);
       setCashedAt(cashoutMult);
-      setHistory((prev) => [cp, ...prev].slice(0, 14));
+      setHistory((prev) => [{ id: ++historySeqRef.current, value: cp }, ...prev].slice(0, 14));
 
       const res = evaluateCrashBet(betWager, cp, cashoutMult);
       if (res.won) {
@@ -237,6 +236,10 @@ export const CrashGame: React.FC = () => {
   const settleRef = useRef(settleFromResult);
   settleRef.current = settleFromResult;
 
+  const flightStarted = flight?.started ?? null;
+  const flightAuto = flight?.auto ?? null;
+  const launchStartedMs = launching?.startedMs ?? null;
+
   // Live animation (optimistic on launch -> seamlessly synced to server flight.started) + smart tick polling
   useEffect(() => {
     if (cashingOut) {
@@ -247,7 +250,7 @@ export const CrashGame: React.FC = () => {
       return;
     }
 
-    const activeStartMs = flight ? flight.started : launching?.startedMs ?? null;
+    const activeStartMs = flightStarted ?? launchStartedMs;
     if (activeStartMs === null) return;
 
     const maxSeconds = secondsForMultiplier(500);
@@ -264,7 +267,7 @@ export const CrashGame: React.FC = () => {
     animate();
 
     // Only poll server ticks once the flight is confirmed on the server
-    if (!flight) {
+    if (flightStarted === null) {
       return () => {
         if (rafRef.current) {
           cancelAnimationFrame(rafRef.current);
@@ -273,7 +276,6 @@ export const CrashGame: React.FC = () => {
       };
     }
 
-    const flightStarted = flight.started;
     const flightPlayerId = currentPlayerIdRef.current;
     let cancelled = false;
     let tickInFlight = false;
@@ -315,8 +317,8 @@ export const CrashGame: React.FC = () => {
     pollTimer = setTimeout(runTick, 350);
 
     // Trigger exact one-shot check right when synced clock hits auto-cashout target
-    if (flight.auto !== null) {
-      const targetMs = flight.started + Math.round(secondsForMultiplier(flight.auto) * 1000);
+    if (flightAuto !== null) {
+      const targetMs = flightStarted + Math.round(secondsForMultiplier(flightAuto) * 1000);
       const delayMs = Math.max(20, targetMs - getServerNowRef.current() + 20);
       autoTimer = setTimeout(runTick, delayMs);
     }
@@ -330,7 +332,7 @@ export const CrashGame: React.FC = () => {
         rafRef.current = null;
       }
     };
-  }, [flight?.started, flight?.auto, launching?.startedMs, cashingOut, drawCurve]);
+  }, [flightStarted, flightAuto, launchStartedMs, cashingOut, drawCurve]);
 
   const handleLaunch = async () => {
     if (
@@ -415,7 +417,13 @@ export const CrashGame: React.FC = () => {
   };
 
   const activeWager = flight?.wager ?? launching?.wager ?? effectiveWager;
-  const activeAuto = flight ? flight.auto : launching ? launching.auto : useAuto ? Number(autoCashout) || 2 : null;
+  const activeAuto = flight
+    ? flight.auto
+    : launching
+      ? launching.auto
+      : useAuto
+        ? Number(autoCashout) || 2
+        : null;
   const parsedAuto = Math.max(1.05, Number(activeAuto ?? autoCashout) || 2);
   const autoPreviewReturn = Math.floor(activeWager * parsedAuto);
   const isFlightActive = phase === 'flying' || phase === 'cashing_out';
@@ -438,9 +446,9 @@ export const CrashGame: React.FC = () => {
               {history.length > 0 && (
                 <span className="text-[10px] font-semibold text-ink/75">최근 폭발:</span>
               )}
-              {history.slice(0, 6).map((h, i) => (
+              {history.slice(0, 6).map(({ id, value: h }) => (
                 <span
-                  key={i}
+                  key={id}
                   className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
                     h < 1.5
                       ? 'bg-rose-500/20 text-vermilion'
@@ -522,7 +530,9 @@ export const CrashGame: React.FC = () => {
                 <span>자동 멈추기 (자동 캐시아웃)</span>
                 <input
                   type="checkbox"
-                  checked={flight ? flight.auto !== null : launching ? launching.auto !== null : useAuto}
+                  checked={
+                    flight ? flight.auto !== null : launching ? launching.auto !== null : useAuto
+                  }
                   disabled={isFlightActive}
                   onChange={(e) => setUseAuto(e.target.checked)}
                   className="h-4 w-4 accent-vermilion"

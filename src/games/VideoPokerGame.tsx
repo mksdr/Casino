@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
 import { ArrowRight, Lightbulb, RefreshCw, Wand2 } from 'lucide-react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
@@ -7,7 +8,7 @@ import { MiniCardStrip } from '../components/MiniCardStrip';
 import { PlayingCard } from '../components/PlayingCard';
 import { useCasino } from '../context/CasinoContext';
 import { getVideoPokerHint } from '../engine/beginnerHints';
-import { Card } from '../engine/cards';
+import type { Card } from '../engine/cards';
 import { VIDEO_POKER_HAND_EXAMPLES } from '../engine/gameGuides';
 import { detectMathToast } from '../engine/mathInsights';
 import {
@@ -15,6 +16,8 @@ import {
   isFourCardFlushDraw,
   VIDEO_POKER_PAYTABLE,
 } from '../engine/videoPoker';
+
+const HAND_SLOTS = ['slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5'] as const;
 
 export const VideoPokerGame: React.FC = () => {
   const {
@@ -144,9 +147,7 @@ export const VideoPokerGame: React.FC = () => {
         <div className="playfield rounded-sm p-5 lg:col-span-7 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-bold text-ink">
-                VIDEO POKER · 비디오 포커
-              </h2>
+              <h2 className="font-display text-lg font-bold text-ink">VIDEO POKER · 비디오 포커</h2>
               <p className="text-[11px] text-ink">
                 {phase === 'holding'
                   ? '남길 카드(유지)를 눌러 고른 뒤 아래 교체 버튼을 누르세요!'
@@ -167,19 +168,19 @@ export const VideoPokerGame: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 py-4">
             {hand.length === 5
-              ? hand.map((card, idx) => (
+              ? HAND_SLOTS.map((slot, idx) => (
                   <PlayingCard
-                    key={idx}
-                    card={card}
+                    key={slot}
+                    card={hand[idx]}
                     size="lg"
                     held={phase === 'holding' && held[idx]}
                     recommended={phase === 'holding' && beginnerHintsEnabled && !!hint?.held[idx]}
                     onClick={phase === 'holding' ? () => toggleHold(idx) : undefined}
                   />
                 ))
-              : Array.from({ length: 5 }).map((_, i) => (
+              : HAND_SLOTS.map((slot) => (
                   <PlayingCard
-                    key={i}
+                    key={slot}
                     card={{ suit: 'spades', rank: 'A', faceDown: true }}
                     size="lg"
                   />
@@ -254,8 +255,8 @@ export const VideoPokerGame: React.FC = () => {
               className="w-full inline-flex items-center justify-center gap-2 rounded-sm press py-3.5 text-sm font-extrabold text-paper hover:brightness-110 disabled:opacity-45"
             >
               <RefreshCw className="h-4 w-4" />
-              유지 {held.filter(Boolean).length}장 남기고 나머지{' '}
-              {5 - held.filter(Boolean).length}장 교체 (Draw)
+              유지 {held.filter(Boolean).length}장 남기고 나머지 {5 - held.filter(Boolean).length}장
+              교체 (Draw)
             </button>
           ) : (
             <div className="space-y-3">
@@ -288,9 +289,7 @@ export const VideoPokerGame: React.FC = () => {
         <div className="print-panel rounded-sm p-5 lg:col-span-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <h3 className="text-sm font-extrabold text-ink">포커 족보 &amp; 배당표</h3>
-            <span className="font-mono text-[10px] text-ink">
-              원금 포함 수령 · 2~10 페어는 꽝
-            </span>
+            <span className="font-mono text-[10px] text-ink">원금 포함 수령 · 2~10 페어는 꽝</span>
           </div>
           <div className="space-y-1 text-xs">
             {VIDEO_POKER_PAYTABLE.map((row) => {

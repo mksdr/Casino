@@ -1,7 +1,10 @@
 // Cryptographically strong random number utilities (browser & Node compatible)
 
 function getCrypto(): Crypto {
-  if (typeof globalThis !== 'undefined' && typeof globalThis.crypto?.getRandomValues === 'function') {
+  if (
+    typeof globalThis !== 'undefined' &&
+    typeof globalThis.crypto?.getRandomValues === 'function'
+  ) {
     return globalThis.crypto;
   }
   throw new Error('Web Crypto API is unavailable in this environment.');

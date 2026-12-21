@@ -1,5 +1,6 @@
-import type { Action, SoloView, Settlement } from '../engine/solo.ts';
 import type { GameType, RouletteVariant } from '../../supabase/functions/_shared/engine/types.ts';
+import type { Action, Settlement, SoloView } from '../engine/solo.ts';
+
 export type { GameType, RouletteVariant };
 
 export type GroupGameType = 'roulette' | 'baccarat' | 'crash' | 'sicbo';

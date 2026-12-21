@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
 
 const root = document.documentElement;
 

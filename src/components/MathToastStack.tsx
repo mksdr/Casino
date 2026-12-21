@@ -1,5 +1,5 @@
-import React from 'react';
 import { ArrowRight, X } from 'lucide-react';
+import type React from 'react';
 import { useCasino } from '../context/CasinoContext';
 
 export const MathToastStack: React.FC = () => {
@@ -10,10 +10,7 @@ export const MathToastStack: React.FC = () => {
   return (
     <div aria-live="polite" className="mx-auto w-full max-w-7xl px-4">
       {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className="animate-toast-in border-t border-ink/30 py-1"
-        >
+        <div key={toast.id} className="animate-toast-in border-t border-ink/30 py-1">
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="flex items-center gap-1.5">

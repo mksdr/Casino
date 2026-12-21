@@ -1,14 +1,15 @@
-import React, { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ChipSelector } from '../components/ChipSelector';
 import { GameInfoHeader } from '../components/GameInfoHeader';
-import { PlayingCard } from '../components/PlayingCard';
+import { keyedCards, PlayingCard } from '../components/PlayingCard';
 import { useCasino, useRoundAnimation } from '../context/CasinoContext';
 import {
-  BaccaratBetTarget,
-  BaccaratHandOutcome,
-  dealBaccaratHand,
+  type BaccaratBetTarget,
+  type BaccaratHandOutcome,
+  type dealBaccaratHand,
   evaluateBaccaratBet,
 } from '../engine/baccarat';
 import { describeBaccaratHand, describeBaccaratThirdCard } from '../engine/beginnerHints';
@@ -54,11 +55,12 @@ export const BaccaratGame: React.FC = () => {
   const [target, setTarget] = useState<BaccaratBetTarget>('banker');
   const [dealing, setDealing] = useState(false);
   const [lastHand, setLastHand] = useState<BaccaratHandOutcome | null>(null);
-  const [roadmap, setRoadmap] = useState<BaccaratBetTarget[]>([]);
+  const [roadmap, setRoadmap] = useState<Array<{ id: number; winner: BaccaratBetTarget }>>([]);
   const [banner, setBanner] = useState<{ text: string; tone: 'win' | 'loss' | 'neutral' } | null>(
     null,
   );
 
+  const roadmapSeqRef = useRef(0);
   const prevWagerRef = useRef<number | undefined>(undefined);
   const prevLostRef = useRef<boolean>(false);
 
@@ -87,14 +89,16 @@ export const BaccaratGame: React.FC = () => {
 
       const res = evaluateBaccaratBet(target, effectiveWager, hand);
 
-      const nextRoadmap = [...roadmap, hand.winner].slice(-24);
+      const nextRoadmap = [...roadmap, { id: ++roadmapSeqRef.current, winner: hand.winner }].slice(
+        -24,
+      );
       setRoadmap(nextRoadmap);
 
       let streak = 0;
       if (hand.winner !== 'tie') {
         for (let i = nextRoadmap.length - 1; i >= 0; i--) {
-          if (nextRoadmap[i] === hand.winner) streak += 1;
-          else if (nextRoadmap[i] !== 'tie') break;
+          if (nextRoadmap[i].winner === hand.winner) streak += 1;
+          else if (nextRoadmap[i].winner !== 'tie') break;
         }
       }
 
@@ -195,15 +199,19 @@ export const BaccaratGame: React.FC = () => {
             </div>
             <div className="flex min-h-[104px] items-center justify-center gap-2">
               {lastHand ? (
-                lastHand.playerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
+                keyedCards(lastHand.playerCards).map(({ card, key }) => (
+                  <PlayingCard key={key} card={card} size="md" />
+                ))
               ) : (
-                <div className="deck" aria-label="카드 대기 중">
+                <div className="deck" role="img" aria-label="카드 대기 중">
                   <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
                 </div>
               )}
             </div>
             <p className="min-h-[18px] font-mono text-[11px] text-ink/85">
-              {lastHand ? describeBaccaratHand(lastHand.playerCards) : '파랑 팀 패 (내 패가 아닌 팀 이름)'}
+              {lastHand
+                ? describeBaccaratHand(lastHand.playerCards)
+                : '파랑 팀 패 (내 패가 아닌 팀 이름)'}
             </p>
           </div>
 
@@ -224,15 +232,19 @@ export const BaccaratGame: React.FC = () => {
             </div>
             <div className="flex min-h-[104px] items-center justify-center gap-2">
               {lastHand ? (
-                lastHand.bankerCards.map((c, idx) => <PlayingCard key={idx} card={c} size="md" />)
+                keyedCards(lastHand.bankerCards).map(({ card, key }) => (
+                  <PlayingCard key={key} card={card} size="md" />
+                ))
               ) : (
-                <div className="deck" aria-label="카드 대기 중">
+                <div className="deck" role="img" aria-label="카드 대기 중">
                   <PlayingCard card={{ suit: 'spades', rank: 'A', faceDown: true }} />
                 </div>
               )}
             </div>
             <p className="min-h-[18px] font-mono text-[11px] text-ink/85">
-              {lastHand ? describeBaccaratHand(lastHand.bankerCards) : '빨강 팀 패 (뱅커에 걸어 이겨도 내 승리!)'}
+              {lastHand
+                ? describeBaccaratHand(lastHand.bankerCards)
+                : '빨강 팀 패 (뱅커에 걸어 이겨도 내 승리!)'}
             </p>
           </div>
         </div>
@@ -266,9 +278,9 @@ export const BaccaratGame: React.FC = () => {
             {roadmap.length === 0 ? (
               <span className="text-xs text-ink">아직 기록이 없습니다.</span>
             ) : (
-              roadmap.map((w, i) => (
+              roadmap.map(({ id, winner: w }) => (
                 <span
-                  key={i}
+                  key={id}
                   className={`roadmap inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[10px] font-extrabold text-paper ${
                     w === 'player'
                       ? 'bg-sky-600'
