@@ -4,7 +4,6 @@
 -- 기본 호스트 PIN: '2026' (아래 casino_secrets의 pin_hash를 변경해 커스터마이징 가능)
 -- ============================================================================
 
-begin;
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 
@@ -1250,5 +1249,3 @@ begin
   alter publication supabase_realtime add table public.game_rounds;
 exception when duplicate_object then null;
 end $$;
-
-commit;

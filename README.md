@@ -52,7 +52,13 @@ pnpm build
 ## Supabase 온라인 연동 (최대 ~10개 기기)
 
 1. [Supabase](https://supabase.com)에서 무료 프로젝트를 생성합니다. 한국 현장 이용 시 네트워크 지연을 최소화하기 위해 **서울(`ap-northeast-2`)** 리전을 권장합니다.
-2. **SQL Editor**에서 [`supabase/schema.sql`](./supabase/schema.sql) 전체 내용을 복사해 실행합니다.
+2. 새 프로젝트에는 Supabase CLI 3.7.0으로 저장소의 [마이그레이션](./supabase/migrations)을 적용합니다. 이미 데이터가 있는 프로젝트는 [CI/CD 전환 절차](#기존-운영-db를-cicd로-전환)를 먼저 따릅니다.
+
+   ```powershell
+   supabase link --project-ref YOUR_PROJECT_REF
+   supabase db push --remote
+   ```
+
    - 기본 호스트 PIN은 `2026`입니다. 변경하려면 SQL Editor에서 아래 쿼리를 실행하세요:
      ```sql
      update public.casino_secrets
@@ -62,7 +68,7 @@ pnpm build
 3. 프로젝트 루트에서 Supabase CLI로 개인전 서버 함수를 배포합니다. 함수가 공유하는 `src/engine/solo.ts`와 관련 게임 엔진이 바뀌면 다시 배포하세요.
 
    ```powershell
-   supabase functions deploy solo --project-ref YOUR_PROJECT_REF
+   supabase functions deploy solo --remote=YOUR_PROJECT_REF
    ```
 
    함수는 서버 환경의 `SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY`를 사용합니다. 서비스 역할 키는 브라우저나 Vite 환경 변수에 넣지 마세요.
@@ -75,11 +81,11 @@ pnpm build
 
 ### 기존 설치 업데이트 및 검증
 
-- 진행 중인 단체전을 정산하거나 환불한 후 스키마를 다시 적용하고 서버 함수와 웹 앱을 함께 업데이트합니다. 기존 온라인 참가자는 개인 키가 없어 새 참가자로 입장해야 합니다. 기존 기록은 남습니다. 공개 행사 전에는 기본 PIN을 변경하세요.
+- 진행 중인 단체전에 영향을 주는 스키마 변경은 정산이나 환불이 끝난 후 배포합니다. 개인 키 도입 이전에 입장한 참가자는 새 참가자로 입장해야 합니다. 기존 기록은 남습니다. 공개 행사 전에는 기본 PIN을 변경하세요.
 - 온라인 모드는 참가자별 무작위 키를 해당 브라우저에 저장합니다. 브라우저 데이터를 삭제하면 기존 참가자에 대한 조작 권한이 사라집니다. 로컬 모드는 동일 브라우저 시연용이며 저장소를 직접 수정할 수 있습니다.
 - 블랙잭, 비디오 포커, 크래시는 시작 시 칩을 차감합니다. 같은 브라우저에서 다시 열면 진행 중인 판이 복구됩니다. 개인전 크래시는 Edge Function을 거치지 않고 Postgres 단일 RPC로 직접 처리되며(클라이언트-서버 시계 오프셋 동기화 및 최대 350ms 지연 보정 적용), 단체 크래시는 1.5초 동기화 카운트다운 후 전 기기가 `1.00x`에서 동시에 출발합니다. 단체 크래시는 접속 중인 화면에서 종료 여부를 확인하고, 모두 닫혔다면 다음 접속 시 원래 종료 시각을 기준으로 정산합니다. 다른 단체전의 조회가 실패하면 호스트가 **정산 재시도**로 공개된 결과를 그대로 사용할 수 있습니다.
 - 누적 통계는 전체 회차를 기준으로 하며 그래프는 최근 300판의 구간을 표시합니다. 이전 로컬 버전에서 이미 삭제된 기록의 기대 손실은 복원할 수 없습니다.
-- Vitest는 `pnpm test`로 실행합니다. SQL 회귀 검증은 별도 테스트 DB에 스키마를 적용하고 [regression.sql](./supabase/regression.sql)을 소유자 권한으로 실행합니다. 테스트 트랜잭션은 마지막에 롤백됩니다.
+- Vitest는 `pnpm test`로 실행합니다. SQL 회귀 검증은 별도 테스트 DB에 마이그레이션을 적용하고 [regression.sql](./supabase/regression.sql)을 소유자 권한으로 실행합니다. 테스트 트랜잭션은 마지막에 롤백됩니다.
 
 ---
 
@@ -87,6 +93,50 @@ pnpm build
 
 SPA 라우팅(`/display`, `/host`) 설정 파일(`vercel.json`, `public/_redirects`)이 이미 포함되어 있습니다.
 
-1. GitHub 저장소에 푸시한 뒤 Vercel 또는 Netlify에 연결합니다.
-2. 환경 변수에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 등록하고 배포합니다.
-3. 부스·수업 현장에서는 대형 모니터에 `/display`, 운영자 기기에 `/host`, 참가자들에게는 `/` 주소의 QR 코드를 공유해 운영할 수 있습니다.
+Vercel 운영 배포는 아래 GitHub Actions 워크플로를 사용합니다. Netlify를 사용하는 경우 GitHub 저장소를 연결하고 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 환경 변수로 등록합니다. 부스·수업 현장에서는 대형 모니터에 `/display`, 운영자 기기에 `/host`, 참가자들에게는 `/` 주소의 QR 코드를 공유할 수 있습니다.
+
+## GitHub Actions CI/CD
+
+[`CI/CD` 워크플로](./.github/workflows/ci-cd.yml)는 `main` 대상 PR과 `main` 푸시에서 `App checks`와 `Database checks`를 실행합니다. DB 검증은 러너의 임시 Supabase DB에서 마이그레이션과 SQL 회귀 테스트를 실행합니다. GitHub 브랜치 보호 기능을 사용할 수 있으면 두 검사를 `main`의 필수 검사로 설정합니다.
+
+### 운영 설정
+
+GitHub에 `production` 환경을 만들고 배포 브랜치를 `main`으로 제한합니다. 아래 값은 해당 환경에 등록합니다.
+
+| 유형 | 이름 | 값 |
+| --- | --- | --- |
+| 변수 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | 기존 Vercel 운영 프로젝트의 팀 또는 계정 ID와 프로젝트 ID |
+| 변수 | `SUPABASE_PROJECT_REF` | 기존 Supabase 운영 프로젝트 ref |
+| 시크릿 | `VERCEL_TOKEN` | 운영 프로젝트에 배포할 수 있는 Vercel 토큰 |
+| 시크릿 | `SUPABASE_ACCESS_TOKEN` | 운영 프로젝트에 Edge Function을 배포할 수 있는 토큰 |
+| 시크릿 | `SUPABASE_DB_URL` | 운영 DB의 Session pooler 연결 문자열. 포트는 `5432`이며 URI에 `sslmode=require`를 포함합니다. 러너에서 접근 가능한 경우 Direct connection도 사용할 수 있습니다. |
+| 시크릿 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel 배포 후보가 Deployment Protection으로 보호될 때 사용하는 Automation Bypass 값 |
+
+Vercel의 Production 환경에 `VITE_SUPABASE_URL`(형식 `https://<project-ref>.supabase.co`)과 `VITE_SUPABASE_ANON_KEY`(publishable 또는 legacy anon 키)를 설정합니다. 기본 Vercel Git 배포는 `vercel.json`에서 비활성화합니다.
+
+### 기존 운영 DB를 CI/CD로 전환
+
+1. 운영 DB 백업과 복구 절차를 확인합니다. 기준을 등록하기 전까지 GitHub **저장소 변수** `CASINO_PRODUCTION_ENABLED`를 비워 둡니다.
+2. Supabase CLI 3.7.0에서 운영 프로젝트의 마이그레이션 목록과 스키마를 읽기 전용으로 확인합니다. [기준 마이그레이션](./supabase/migrations/20261221000000_casino_baseline.sql)을 적용한 테스트 DB와 비교합니다. 테이블과 함수 외에도 RLS 정책, 권한, 확장, Realtime publication, `casino_config`와 `casino_secrets`의 필수 행이 있는지 확인합니다. 기존 운영 설정과 데이터는 보존합니다. 차이나 기존 이력이 있으면 조정할 내용을 검토한 뒤 별도 마이그레이션으로 처리합니다.
+
+   ```powershell
+   supabase link --project-ref YOUR_PRODUCTION_PROJECT_REF
+   supabase migration list --remote
+   supabase db diff --remote --schema public
+   ```
+
+3. 기준 스키마와 운영이 일치하고 기준 버전이 운영 이력에 없는 경우, 이미 적용된 기준 버전을 한 번 등록합니다. 이 명령은 SQL 본문을 실행하지 않고 마이그레이션 이력에 기록합니다. 대상 프로젝트와 버전을 확인한 뒤 실행합니다.
+
+   ```powershell
+   supabase migration repair 20261221000000 --status applied --remote
+   supabase migration list --remote
+   supabase db push --remote --dry-run
+   ```
+
+4. GitHub 저장소 변수 `CASINO_PRODUCTION_ENABLED`를 `true`로 설정합니다. 다음 `main` 푸시가 검증을 통과하면 운영 배포가 시작됩니다. 초기 배포 후 Actions 실행 결과와 운영 URL에서 `/`, `/display`, `/host` 및 온라인 모드를 확인합니다.
+
+### 자동 배포와 실패 처리
+
+운영 배포는 한 번에 한 건씩 실행합니다. 같은 커밋에서 Vercel 빌드와 도메인이 전환되기 전의 후보 URL을 확인하고, 대기 중인 DB 마이그레이션을 적용한 뒤 `solo` 함수를 배포합니다. 읽기 전용 스냅샷 RPC와 함수 응답이 정상일 때 Vercel 운영 도메인을 전환합니다.
+
+도메인 전환 전 단계가 실패하면 기존 웹 버전이 계속 제공됩니다. Supabase 쪽에서 이미 성공한 단계는 반영된 상태이므로 Actions에서 실패 단계와 마이그레이션 이력을 확인합니다. 최신 `main` 실행을 재시도하거나 수정 마이그레이션을 배포합니다. Vercel 롤백 시에는 이전 웹 버전이 현재 DB 및 함수와 호환되는지 확인합니다.
