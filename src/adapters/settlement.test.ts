@@ -1,3 +1,4 @@
+import { IDBDatabase, IDBFactory } from 'fake-indexeddb';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,32 +21,63 @@ beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', undefined);
   vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('window', {
+    indexedDB: new IDBFactory(),
     localStorage: storage,
     addEventListener: () => {},
   });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('player entry', () => {
-  it('rejects an existing nickname in the same session across tabs', async () => {
+  it('serializes concurrent same-name joins without Web Locks and allows resuming', async () => {
     const firstTab = new LocalBroadcastAdapter();
     const secondTab = new LocalBroadcastAdapter();
-    const player = await firstTab.createOrResumePlayer('참가자');
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
 
-    await expect(secondTab.createOrResumePlayer(' 참가자 ')).rejects.toThrow(
-      '이미 사용 중인 닉네임입니다.',
-    );
+    const firstJoin = firstTab.createOrResumePlayer('참가자');
+    const secondJoin = secondTab.createOrResumePlayer(' 참가자 ');
+    await expect(secondJoin).rejects.toThrow('이미 사용 중인 닉네임입니다.');
+    const player = await firstJoin;
+    expect(transaction.mock.calls).toHaveLength(2);
+    expect(transaction.mock.calls[0]).toEqual(transaction.mock.calls[1]);
+    expect(transaction.mock.calls[0]?.[1]).toBe('readwrite');
     await expect(secondTab.createOrResumePlayer('참가자', player.id)).resolves.toMatchObject({
       id: player.id,
     });
     expect((await secondTab.getSnapshot()).players.map((p) => p.id)).toEqual([player.id]);
+  });
 
-    await firstTab.hostResetSession(pin);
-    const nextPlayer = await secondTab.createOrResumePlayer('참가자');
-    expect(nextPlayer.sessionId).not.toBe(player.sessionId);
+  it('keeps a reset and queued joins in order across tabs', async () => {
+    const host = new LocalBroadcastAdapter();
+    const guest = new LocalBroadcastAdapter();
+    const oldSession = await host.getSnapshot();
+    await guest.createOrResumePlayer('기존 참가자');
+
+    const [previousPlayer, nextSession, newPlayer] = await Promise.all([
+      guest.createOrResumePlayer('참가자'),
+      host.hostResetSession(pin),
+      guest.createOrResumePlayer('참가자'),
+    ]);
+
+    expect(previousPlayer.sessionId).toBe(oldSession.config.sessionId);
+    expect(nextSession.sessionId).not.toBe(oldSession.config.sessionId);
+    expect(newPlayer.sessionId).toBe(nextSession.sessionId);
+    const snapshot = await guest.getSnapshot();
+    expect(snapshot.config.sessionId).toBe(nextSession.sessionId);
+    expect(snapshot.players.map((p) => p.id)).toEqual([newPlayer.id]);
+  });
+
+  it('reports unavailable browser storage before attempting an unlocked join', async () => {
+    vi.stubGlobal('window', { ...window, indexedDB: undefined });
+    const stored = vi.spyOn(window.localStorage, 'setItem');
+    const guest = new LocalBroadcastAdapter();
+
+    await expect(guest.createOrResumePlayer('참가자')).rejects.toThrow('브라우저 저장소');
+    expect(stored).not.toHaveBeenCalled();
   });
 });
 
@@ -320,7 +352,7 @@ it('rolls back partial settlement and permits a complete retry', async () => {
 });
 
 it('recovers crash without the host, blocks cashout during countdown, and settles exactly once', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date'] });
   const host = new LocalBroadcastAdapter();
   const p = await host.createOrResumePlayer('visitor');
   const g = await host.hostOpenGroupRound(pin, 'crash');
