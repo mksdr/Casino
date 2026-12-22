@@ -335,7 +335,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
   ): Promise<{ player: Player; bet: GroupBet }> {
     return this.withStateLock((state) => {
       const gr = state.groupRounds.find((g) => g.id === input.groupRoundId);
-      if (!gr || gr.status !== 'betting') {
+      if (gr?.status !== 'betting') {
         throw new Error('현재 단체전 베팅 시간이 마감되었습니다.');
       }
       const player = state.players.find((p) => p.id === input.playerId);
@@ -387,7 +387,7 @@ export class LocalBroadcastAdapter implements CasinoBackend {
   ): Promise<GroupBet | null> {
     return this.withStateLock((state) => {
       const gr = state.groupRounds.find((g) => g.id === groupRoundId);
-      if (!gr || gr.gameType !== 'crash' || gr.status !== 'revealing') return null;
+      if (gr?.gameType !== 'crash' || gr.status !== 'revealing') return null;
 
       const bet = state.groupBets.find(
         (b) =>

@@ -91,7 +91,7 @@ export const BlackjackGame: React.FC = () => {
         netProfit === 0
           ? { text: '푸시 (무승부) · 원금 반환', tone: 'neutral' }
           : {
-              text: (netProfit > 0 ? '승리! +' : '패배 · ') + netProfit.toLocaleString() + ' 칩',
+              text: `${netProfit > 0 ? '승리! +' : '패배 · '}${netProfit.toLocaleString()} 칩`,
               tone: netProfit > 0 ? 'win' : 'loss',
             },
       );
