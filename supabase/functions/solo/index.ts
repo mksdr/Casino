@@ -28,11 +28,11 @@ function getRpcHeaders(): Record<string, string> {
     }
   }
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  return { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  return { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
 }
 
 async function rpc(name: string, body: Record<string, unknown>) {
-  const response = await fetch(Deno.env.get('SUPABASE_URL') + '/rest/v1/rpc/' + name, {
+  const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: getRpcHeaders(),
     body: JSON.stringify(body),

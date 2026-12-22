@@ -15,10 +15,10 @@ export function groupReceipt(
 
 export function describeResult(result: GroupRound['result']) {
   if (!result) return '';
-  if (result.pocket != null) return '당첨 번호 ' + result.pocket;
-  if (result.crashPoint != null) return Number(result.crashPoint).toFixed(2) + '× 에서 종료';
-  if (Array.isArray(result.dice)) return result.dice.join(' + ') + ' = ' + result.sum;
+  if (result.pocket != null) return `당첨 번호 ${result.pocket}`;
+  if (result.crashPoint != null) return `${Number(result.crashPoint).toFixed(2)}× 에서 종료`;
+  if (Array.isArray(result.dice)) return `${result.dice.join(' + ')} = ${result.sum}`;
   if (result.playerScore != null)
-    return '플레이어 ' + result.playerScore + ' : ' + result.bankerScore + ' 뱅커';
+    return `플레이어 ${result.playerScore} : ${result.bankerScore} 뱅커`;
   return '';
 }
