@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       include: ['src/**/*.test.ts'],
+      pool: 'threads',
     },
   };
 });
