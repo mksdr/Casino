@@ -64,6 +64,12 @@ export default defineConfig(({ mode }) => {
       environment: 'node',
       include: ['src/**/*.test.ts'],
       pool: 'threads',
+      coverage: {
+        provider: 'v8',
+        include: ['src/**/*.{ts,tsx}', 'supabase/functions/_shared/engine/**/*.ts'],
+        exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts', 'src/adapters/database.types.ts'],
+        reporter: ['text-summary', 'lcov'],
+      },
     },
   };
 });

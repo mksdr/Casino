@@ -48,6 +48,8 @@ pnpm test
 pnpm build
 ```
 
+`pnpm test:coverage`로 프런트엔드(`src/`)와 공유 게임 엔진(`supabase/functions/_shared/engine/`)의 커버리지를 확인할 수 있습니다. 터미널에 요약을 출력하고 `coverage/lcov.info`에 리포트를 저장합니다.
+
 ---
 
 ## Supabase 온라인 연동 (최대 ~10개 기기)
@@ -109,10 +111,13 @@ SPA 라우팅(`/display`, `/host`) 설정 파일(`vercel.json`, `public/_redirec
 
 [`CI` 워크플로](./.github/workflows/ci-cd.yml)는 `main` 대상 PR과 `main` 푸시에서 자동으로 실행되며 별도 시크릿이나 GitHub Environment 설정이 필요하지 않습니다.
 
-- **App checks**: `pnpm exec biome ci`, `pnpm typecheck`, `pnpm test`, `pnpm build`, 그리고 `supabase/functions/` 내부 import 경계 검사
+- **App checks**: `pnpm exec biome ci`, `pnpm typecheck`, `pnpm test:coverage`, `pnpm build`, 그리고 `supabase/functions/` 내부 import 경계 검사
 - **Database checks**: 러너의 임시 Supabase DB에서 [마이그레이션](./supabase/migrations) 적용 후 [regression.sql](./supabase/regression.sql) 회귀 테스트 실행
+- **Codecov upload**: `main` 푸시와 같은 저장소에서 열린 `main` 대상 PR의 Vitest 커버리지를 GitHub OIDC로 업로드합니다. 포크 PR은 `App checks`에서 커버리지까지 계산합니다.
 
-GitHub 저장소의 **Settings → Branches / Rulesets**에서 `main` 브랜치에 `App checks`와 `Database checks`를 필수 상태 검사로 지정하면 검증을 통과한 변경만 `main`에 머지됩니다.
+`main`의 필수 상태 검사는 `App checks`와 `Database checks`입니다. Codecov의 전체 및 변경 줄 커버리지는 [리포트용](./codecov.yml)입니다.
+
+Codecov 리포트를 받으려면 [Codecov GitHub App](https://github.com/apps/codecov)을 `mksdr/Casino`에 연결합니다. 설치가 끝나면 [Codecov 대시보드](https://app.codecov.io/gh/mksdr/Casino)에서 업로드를 확인할 수 있습니다.
 
 ### 2. Vercel 자동 배포 (프론트엔드)
 
