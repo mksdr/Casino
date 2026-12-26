@@ -104,7 +104,7 @@ jobs:
           persist-credentials: false
       - uses: supabase/setup-cli@v3.2.0
         with:
-          version: '3.7.0'
+          version: '3.8.0'
       - name: Apply migrations and run SQL regression
         shell: bash
         run: |
