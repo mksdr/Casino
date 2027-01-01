@@ -186,14 +186,14 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/bodoni-moda':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.1
       '@fontsource-variable/noto-serif-kr':
-        specifier: ^5.3.2
-        version: 5.3.2
+        specifier: ^6.0.0
+        version: 6.0.2
       '@fontsource/ibm-plex-mono':
-        specifier: ^5.3.2
-        version: 5.3.2
+        specifier: ^6.0.0
+        version: 6.0.2
       '@supabase/supabase-js':
         specifier: ^2.49.4
         version: 2.120.1
@@ -561,14 +561,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/bodoni-moda@5.3.1':
-    resolution: {integrity: sha512-EqTx5JD+f4foczINhaKWY4JyuPsrQh6O4cpnDXcIoWR65OI/R0ApYGBOBZsx5eAe0fdg6rnlk3OKvRR76aSdPg==}
+  '@fontsource-variable/bodoni-moda@6.0.1':
+    resolution: {integrity: sha512-UAfIw5UF2zgN5xoF18dmIuZvfz/sryhgNmPubrrKVnKTk1ofbvqX4OAeUhlDlqZdzhFqaR0t96cuzLTY+eBr9Q==}
 
-  '@fontsource-variable/noto-serif-kr@5.3.2':
-    resolution: {integrity: sha512-RCOCMgGz5szw5oFrBRpJPhbdSENMnneBDXJaM88a0fMgp2Totv01Frnh+MwMPU9MONR3JY5CeJmLCzdFGZzUUA==}
+  '@fontsource-variable/noto-serif-kr@6.0.2':
+    resolution: {integrity: sha512-O03ueR8C3tHhKerDolOr5KbTexYjoD2kd1vkjwsbhsbDGNkjP0/I2ECTkw8hr/2SHKgn+wYLtcoYsfMsj5/06w==}
 
-  '@fontsource/ibm-plex-mono@5.3.2':
-    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
+  '@fontsource/ibm-plex-mono@6.0.2':
+    resolution: {integrity: sha512-V/9XUpu/iwziyfqqoXkUIaj5ZtlEqXOazKImPg9WSL2vlx4GK1zUhSgnquJuv8S4f+FGAl9YdQCBsa16OR0sig==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1581,11 +1581,11 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fontsource-variable/bodoni-moda@5.3.1': {}
+  '@fontsource-variable/bodoni-moda@6.0.1': {}
 
-  '@fontsource-variable/noto-serif-kr@5.3.2': {}
+  '@fontsource-variable/noto-serif-kr@6.0.2': {}
 
-  '@fontsource/ibm-plex-mono@5.3.2': {}
+  '@fontsource/ibm-plex-mono@6.0.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
